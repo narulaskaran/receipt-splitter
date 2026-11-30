@@ -79,7 +79,7 @@ This project is a receipt splitting web application built with Next.js, TypeScri
 
 - `src/components/item-assignment.tsx` - Core item assignment interface
 
-  - Checkbox popover assignment (desktop table)
+  - Checkbox popover assignment (desktop table and mobile cards)
   - Touch-friendly mobile interface
   - Percentage-based splitting
   - Group-based assignment with emoji indicators
