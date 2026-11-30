@@ -19,7 +19,7 @@ This project is a receipt splitting web application built with Next.js, TypeScri
   - Implements session caching in localStorage with automatic restoration
   - New Split button for clearing session and resetting app state
   - Responsive design with mobile-first approach
-  - Tab-based workflow: Upload → People → Groups → Assignment → Results
+  - Tab-based workflow: Upload → People (including groups) → Assignment → Results
 
 - `src/app/layout.tsx` - Root layout with theme provider and analytics
 
@@ -47,21 +47,21 @@ This project is a receipt splitting web application built with Next.js, TypeScri
 
 - `src/components/receipt-uploader.tsx` - Receipt image upload with drag & drop
 
-  - Image preview and validation
+  - File validation
   - Loading states and error handling
   - Mobile-optimized touch interactions
 
 - `src/components/receipt-details.tsx` - Receipt information display and editing
   - Editable restaurant name and date
   - Tax and tip adjustment capabilities
-  - Real-time validation and formatting
+  - Validation on save and currency formatting
 
 #### People & Group Management
 
 - `src/components/people-manager.tsx` - Add/remove people from the split
 
   - Name input with validation
-  - Delete functionality with confirmation
+  - Delete functionality
   - Mobile-responsive design
 
 - `src/components/group-manager.tsx` - Advanced group management system
@@ -69,18 +69,17 @@ This project is a receipt splitting web application built with Next.js, TypeScri
   - Create, edit, and delete groups
   - Assign people to groups with visual feedback
   - Random emoji assignment for group identification
-  - Bulk operations for group management
 
 - `src/components/person-items.tsx` - Display items assigned to a person
-  - Item breakdown with quantities and amounts
+  - Item breakdown with shares and amounts
   - Tax and tip calculations per person
-  - Responsive grid layout
+  - Expandable per-person tables
 
 #### Item Assignment & Results
 
 - `src/components/item-assignment.tsx` - Core item assignment interface
 
-  - Drag & drop assignment (desktop)
+  - Checkbox popover assignment (desktop table)
   - Touch-friendly mobile interface
   - Percentage-based splitting
   - Group-based assignment with emoji indicators
@@ -91,116 +90,13 @@ This project is a receipt splitting web application built with Next.js, TypeScri
   - Individual payment amounts
   - Venmo integration with phone number input
   - Share split functionality for URL generation
-  - Mobile-optimized payment buttons
+  - Mobile-optimized share buttons
   - Copy to clipboard and native sharing
 
 - `src/components/split-summary.tsx` - Shared split display component
 
   - Used on the `/split` route
-  - Individual payment cards
-  - Verification that amounts add up correctly
-
-- `src/components/payment-card.tsx` - Individual payment display
-  - Person name and amount
-  - Payment button integration
-  - Responsive design for mobile and desktop
-
-#### UI & Theme
-
-- `src/components/theme-provider.tsx` - Theme management
-
-### Core Application
-
-- `src/app/page.tsx` - Main application page with tabbed interface
-
-  - Implements session caching in localStorage with automatic restoration
-  - New Split button for clearing session and resetting app state
-  - Responsive design with mobile-first approach
-  - Tab-based workflow: Upload → People → Groups → Assignment → Results
-
-- `src/app/layout.tsx` - Root layout with theme provider and analytics
-
-  - Vercel Web Analytics integration
-  - Vercel SpeedInsights for performance monitoring
-  - Theme management with system preference detection
-
-- `src/app/globals.css` - Global styles with Tailwind CSS and custom CSS variables
-
-### API Routes
-
-- `src/app/api/parse-receipt/route.ts` - Receipt parsing endpoint (LLM call via `src/lib/llm/`, Anthropic by default)
-
-### Split Sharing Route
-
-- `src/app/split/page.tsx` - Split sharing page for recipients
-  - Displays individual payment amounts from shared URLs
-  - Mobile-optimized design with loading states
-  - Error handling for invalid or corrupted links
-- `src/app/split/error.tsx` - Error boundary for split page failures
-
-### Core Components
-
-#### Receipt Management
-
-- `src/components/receipt-uploader.tsx` - Receipt image upload with drag & drop
-
-  - Image preview and validation
-  - Loading states and error handling
-  - Mobile-optimized touch interactions
-
-- `src/components/receipt-details.tsx` - Receipt information display and editing
-  - Editable restaurant name and date
-  - Tax and tip adjustment capabilities
-  - Real-time validation and formatting
-
-#### People & Group Management
-
-- `src/components/people-manager.tsx` - Add/remove people from the split
-
-  - Name input with validation
-  - Delete functionality with confirmation
-  - Mobile-responsive design
-
-- `src/components/group-manager.tsx` - Advanced group management system
-
-  - Create, edit, and delete groups
-  - Assign people to groups with visual feedback
-  - Random emoji assignment for group identification
-  - Bulk operations for group management
-
-- `src/components/person-items.tsx` - Display items assigned to a person
-  - Item breakdown with quantities and amounts
-  - Tax and tip calculations per person
-  - Responsive grid layout
-
-#### Item Assignment & Results
-
-- `src/components/item-assignment.tsx` - Core item assignment interface
-
-  - Drag & drop assignment (desktop)
-  - Touch-friendly mobile interface
-  - Percentage-based splitting
-  - Group-based assignment with emoji indicators
-  - Real-time validation and error handling
-
-- `src/components/results-summary.tsx` - Final results with sharing capabilities
-
-  - Individual payment amounts
-  - Venmo integration with phone number input
-  - Share split functionality for URL generation
-  - Mobile-optimized payment buttons
-  - Copy to clipboard and native sharing
-
-- `src/components/split-summary.tsx` - Shared split display component
-
-  - Used on the `/split` route
-  - Individual payment cards
-  - Verification that amounts add up correctly
-
-- `src/components/payment-card.tsx` - Individual payment display
-  - Person name and amount
-  - Payment button integration
-  - Responsive design for mobile and desktop
+  - Per-person payment rows with Venmo buttons
 
 #### UI & Theme
 
@@ -210,7 +106,7 @@ This project is a receipt splitting web application built with Next.js, TypeScri
   - System preference detection
   - Persistent theme selection
 
-- `src/components/kofi-button.tsx` - Ko-fi donation integration
+- `src/components/support-links.tsx` - Ko-fi donation integration
   - Support the project button
   - Responsive design
 
