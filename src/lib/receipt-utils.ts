@@ -559,6 +559,19 @@ export function sessionCurrencies(receipts: StoredReceipt[]): string[] {
   return codes;
 }
 
+/**
+ * Currency used for grouping, share scoping, and error tagging. Blank codes
+ * fold into the first real session currency so they stay with that group.
+ */
+export function effectiveReceiptCurrency(
+  receipt: Pick<Receipt, "currency">,
+  receipts: StoredReceipt[]
+): string {
+  const code = normalizeCurrencyCode(receipt.currency);
+  if (code !== "") return code;
+  return sessionCurrencies(receipts)[0] ?? "";
+}
+
 /** Receipts whose currency matches `currency` (trimmed, case-insensitive). */
 export function receiptsInCurrency(
   receipts: StoredReceipt[],
@@ -566,7 +579,7 @@ export function receiptsInCurrency(
 ): StoredReceipt[] {
   const normalized = normalizeCurrencyCode(currency);
   return receipts.filter(
-    (stored) => normalizeCurrencyCode(stored.receipt.currency) === normalized
+    (stored) => effectiveReceiptCurrency(stored.receipt, receipts) === normalized
   );
 }
 
@@ -643,15 +656,9 @@ export function calculateSessionPersonTotalsByCurrency(
   assignedItems: Map<string, ItemAssignments>
 ): SessionCurrencyTotals[] {
   const receiptGroups = new Map<string, StoredReceipt[]>();
-  // Blank codes are skipped by sessionCurrencies(); fold them into the first
-  // real session currency so they don't spawn a blank-titled Results card.
-  const fallbackCurrency = sessionCurrencies(receipts)[0] ?? "";
 
   for (const stored of receipts) {
-    let currency = normalizeCurrencyCode(stored.receipt.currency);
-    if (currency === "") {
-      currency = fallbackCurrency;
-    }
+    const currency = effectiveReceiptCurrency(stored.receipt, receipts);
     const group = receiptGroups.get(currency) ?? [];
     group.push(stored);
     receiptGroups.set(currency, group);
@@ -787,7 +794,13 @@ export function validateSessionInvariants(
       stored.id
     );
     const result = validateReceiptInvariants(stored.receipt, inner, receiptPeople);
-    errors.push(...result.errors);
+    const currency = effectiveReceiptCurrency(stored.receipt, receipts);
+    errors.push(
+      ...result.errors.map((error) => ({
+        ...error,
+        currency,
+      }))
+    );
   }
 
   return {

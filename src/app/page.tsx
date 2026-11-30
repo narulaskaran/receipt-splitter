@@ -45,6 +45,7 @@ import {
   sessionCurrencies,
   receiptsInCurrency,
   normalizeCurrencyCode,
+  effectiveReceiptCurrency,
   distributeEqualShares,
 } from "@/lib/receipt-utils";
 import { MAX_RECEIPTS_PER_SESSION } from "@/lib/constants";
@@ -243,7 +244,7 @@ export default function Home() {
       ).map(({ stored, people }) => ({
         name: stored.receipt.restaurant || UNTITLED_RECEIPT_NAME,
         date: stored.receipt.date,
-        currency: normalizeCurrencyCode(stored.receipt.currency),
+        currency: effectiveReceiptCurrency(stored.receipt, state.receipts),
         people,
       })),
     [state.receipts, state.people, state.assignedItems]

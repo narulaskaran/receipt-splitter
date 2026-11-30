@@ -1138,6 +1138,30 @@ describe("session-level receipt helpers", () => {
 
     expect(groups.map((group) => group.currency)).toEqual(["USD"]);
     expect(groups[0].people[0].finalTotal).toBe(110);
+    expect(receiptsInCurrency([storedA, blankReceipt], "USD")).toEqual([
+      storedA,
+      blankReceipt,
+    ]);
+  });
+
+  it("tags blank-receipt invariant errors with the session currency", () => {
+    const blankBad: StoredReceipt = {
+      id: "rec-blank",
+      receipt: {
+        ...receiptB,
+        currency: "  ",
+        restaurant: "Blank Cafe",
+        subtotal: -40,
+        total: 10,
+      },
+    };
+    const result = validateSessionInvariants(
+      [storedA, blankBad],
+      bothAssigned,
+      mockPeople
+    );
+    expect(result.isValid).toBe(false);
+    expect(result.errors.every((error) => error.currency === "USD")).toBe(true);
   });
 
   it("validateSessionAssignments is false when receipt B is incomplete", () => {
