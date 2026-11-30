@@ -691,6 +691,49 @@ describe("ReceiptDetails", () => {
       expect(mockOnReceiptUpdate).not.toHaveBeenCalled();
     });
 
+    it("formats both mismatch amounts in the default USD currency", () => {
+      const { save } = openDialogAndEdit(mockReceipt, { Total: "1118" });
+
+      save();
+
+      expect(toast.error).toHaveBeenCalledWith(
+        "Total ($1,118.00) doesn't match subtotal + tax + fees + tip ($125.00)"
+      );
+    });
+
+    it("formats mismatch amounts in the receipt's zero-decimal currency", () => {
+      const { save } = openDialogAndEdit(
+        { ...mockReceipt, currency: "JPY", subtotal: 1200, tax: 120, tip: 180, total: 1500 },
+        { Total: "1400" }
+      );
+
+      save();
+
+      expect(toast.error).toHaveBeenCalledWith(
+        "Total (\uffe51,400) doesn't match subtotal + tax + fees + tip (\uffe51,500)"
+      );
+    });
+
+    it("formats mismatch amounts in a currency just chosen in the dialog", () => {
+      // jsdom lacks scrollIntoView, which the Radix select calls when it opens
+      const originalScrollIntoView = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = jest.fn();
+      const { save } = openDialogAndEdit(mockReceipt, { Total: "118" });
+
+      fireEvent.keyDown(screen.getByRole("combobox", { name: "Currency" }), {
+        key: "Enter",
+      });
+      fireEvent.keyDown(screen.getByRole("option", { name: /^EUR/ }), {
+        key: "Enter",
+      });
+      save();
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+
+      expect(toast.error).toHaveBeenCalledWith(
+        "Total (118,00\u00a0\u20ac) doesn't match subtotal + tax + fees + tip (125,00\u00a0\u20ac)"
+      );
+    });
+
     it("saves normally when amounts are consistent", () => {
       mockOnReceiptUpdate.mockReturnValue(true);
 
