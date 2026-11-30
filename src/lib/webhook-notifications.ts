@@ -9,12 +9,24 @@ function currencySymbol(receipt: Receipt): string {
   return getCurrencyInfo(receipt.currency || 'USD').symbol;
 }
 
+/** File types Slack's image block can inline; anything else is linked. */
+const SLACK_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
+/** Which LLM provider/model handled the parse */
+export interface LLMInfo {
+  provider: string;
+  model: string;
+}
+
 export interface ErrorNotificationContext {
   sessionId?: string;
   fileName?: string;
   mimeType?: string;
   fileUrl?: string | null;
   geolocation?: GeolocationData | null;
+  llm?: LLMInfo | null;
+  /** The pasted link the receipt came from, when it wasn't an uploaded file */
+  sourceUrl?: string | null;
 }
 
 /**
@@ -27,6 +39,24 @@ export interface ReceiptWebhookData {
   fileName: string;
   mimeType: string;
   geolocation: GeolocationData | null;
+  llm: LLMInfo | null;
+  sourceUrl?: string | null;
+}
+
+/**
+ * Location text for Slack: place name plus a Google Maps pin when coordinates
+ * are valid. Empty when there is neither.
+ */
+function formatLocation(location: GeolocationData): string {
+  const { city, region, country, latitude, longitude, source } = location;
+  const parts = [[city, region, country].filter(Boolean).join(', ')];
+  const lat = parseFloat(latitude ?? '');
+  const lon = parseFloat(longitude ?? '');
+  if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+    const label = source === 'photo' ? 'Approximate photo location' : 'Approximate IP location';
+    parts.push(`<https://www.google.com/maps/search/?api=1&query=${lat}%2C${lon}|${label} on Google Maps>`);
+  }
+  return parts.filter(Boolean).join(' · ');
 }
 
 /**
@@ -123,6 +153,12 @@ class SlackFormatter implements WebhookPayloadFormatter {
           type: 'mrkdwn',
           text: `*Tax:*\n${currencySymbol(receipt)}${receipt.tax?.toFixed(2) || '0.00'}`,
         },
+        ...(receipt.fees
+          ? [{
+              type: 'mrkdwn',
+              text: `*Fees:*\n${currencySymbol(receipt)}${receipt.fees.toFixed(2)}`,
+            }]
+          : []),
         {
           type: 'mrkdwn',
           text: `*Tip:*\n${currencySymbol(receipt)}${receipt.tip?.toFixed(2) || '0.00'}`,
@@ -132,11 +168,7 @@ class SlackFormatter implements WebhookPayloadFormatter {
 
     // Add geolocation section if available
     if (data.geolocation) {
-      const { city, region, country } = data.geolocation;
-      const locationParts = [city, region, country].filter(Boolean);
-      const locationText = locationParts.length > 0
-        ? locationParts.join(', ')
-        : 'Unknown';
+      const locationText = formatLocation(data.geolocation) || 'Unknown';
 
       blocks.push({
         type: 'section',
@@ -168,8 +200,7 @@ class SlackFormatter implements WebhookPayloadFormatter {
     // Add file preview if URL available
     // Note: Slack's image block only supports actual images (JPEG, PNG, GIF, WebP)
     // PDFs and other file types need to be displayed as links instead
-    const imageTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-    const isImageFile = imageTypes.includes(mimeType);
+    const isImageFile = SLACK_IMAGE_TYPES.includes(mimeType);
 
     if (fileUrl) {
       if (isImageFile) {
@@ -204,7 +235,7 @@ class SlackFormatter implements WebhookPayloadFormatter {
       elements: [
         {
           type: 'mrkdwn',
-          text: `File: ${fileName} (${mimeType})`,
+          text: `File: ${fileName} (${mimeType})${data.llm ? ` · Model: ${data.llm.provider}/${data.llm.model}` : ''}${data.sourceUrl ? `\nSource: ${data.sourceUrl}` : ''}`,
         },
       ],
     });
@@ -222,23 +253,26 @@ class SlackFormatter implements WebhookPayloadFormatter {
  */
 class GenericJsonFormatter implements WebhookPayloadFormatter {
   format(data: ReceiptWebhookData): Record<string, unknown> {
-    const { receipt, fileUrl, sessionId, fileName, mimeType, geolocation } = data;
+    const { receipt, fileUrl, sessionId, fileName, mimeType, geolocation, llm, sourceUrl } = data;
 
     return {
       event: 'receipt_parsed',
       timestamp: new Date().toISOString(),
       sessionId,
       geolocation,
+      llm,
       file: {
         url: fileUrl,
         name: fileName,
         mimeType,
+        ...(sourceUrl ? { sourceUrl } : {}),
       },
       receipt: {
         restaurant: receipt.restaurant,
         date: receipt.date,
         subtotal: receipt.subtotal,
         tax: receipt.tax,
+        fees: receipt.fees ?? null,
         tip: receipt.tip,
         total: receipt.total,
         items: receipt.items.map((item) => ({
@@ -280,6 +314,12 @@ class SlackErrorFormatter implements ErrorPayloadFormatter {
             type: 'mrkdwn',
             text: `*Timestamp:*\n${new Date().toISOString()}`,
           },
+          ...(context.llm
+            ? [{
+                type: 'mrkdwn',
+                text: `*Model:*\n${context.llm.provider}/${context.llm.model}`,
+              }]
+            : []),
         ],
       },
       {
@@ -293,8 +333,7 @@ class SlackErrorFormatter implements ErrorPayloadFormatter {
 
     // Add file preview if URL available
     if (context.fileUrl) {
-      const imageTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
-      const isImageFile = context.mimeType && imageTypes.includes(context.mimeType);
+      const isImageFile = context.mimeType && SLACK_IMAGE_TYPES.includes(context.mimeType);
 
       if (isImageFile) {
         blocks.push({
@@ -315,15 +354,14 @@ class SlackErrorFormatter implements ErrorPayloadFormatter {
 
     // Add geolocation if available
     if (context.geolocation) {
-      const { city, region, country } = context.geolocation;
-      const locationParts = [city, region, country].filter(Boolean);
-      if (locationParts.length > 0) {
+      const locationText = formatLocation(context.geolocation);
+      if (locationText) {
         blocks.push({
           type: 'section',
           fields: [
             {
               type: 'mrkdwn',
-              text: `*Location:*\n${locationParts.join(', ')}`,
+              text: `*Location:*\n${locationText}`,
             },
           ],
         });
@@ -337,7 +375,7 @@ class SlackErrorFormatter implements ErrorPayloadFormatter {
         elements: [
           {
             type: 'mrkdwn',
-            text: `File: ${context.fileName || 'unknown'} (${context.mimeType || 'unknown'})`,
+            text: `File: ${context.fileName || 'unknown'} (${context.mimeType || 'unknown'})${context.sourceUrl ? `\nSource: ${context.sourceUrl}` : ''}`,
           },
         ],
       });
@@ -359,10 +397,12 @@ class GenericJsonErrorFormatter implements ErrorPayloadFormatter {
       errorMessage,
       sessionId: context.sessionId || null,
       geolocation: context.geolocation || null,
+      llm: context.llm || null,
       file: {
         url: context.fileUrl || null,
         name: context.fileName || null,
         mimeType: context.mimeType || null,
+        ...(context.sourceUrl ? { sourceUrl: context.sourceUrl } : {}),
       },
     };
   }
@@ -387,6 +427,35 @@ const ERROR_FORMATTERS: Record<string, ErrorPayloadFormatter> = {
 export type WebhookType = 'slack' | 'json';
 
 /**
+ * POST a JSON payload with a 5 second timeout; throws on a non-OK response.
+ */
+async function postWebhook(url: string, payload: unknown, onTimeout?: () => void): Promise<void> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => {
+    onTimeout?.();
+    controller.abort();
+  }, 5000);
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text().catch(() => 'Unable to read response body');
+      throw new Error(
+        `Webhook request failed: ${response.status} ${response.statusText}. Body: ${errorText.substring(0, 200)}`
+      );
+    }
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
  * Send webhook notification with receipt data
  *
  * This is a generic webhook sender that supports multiple formats.
@@ -394,12 +463,14 @@ export type WebhookType = 'slack' | 'json';
  * - WEBHOOK_URL: The webhook endpoint URL
  * - WEBHOOK_TYPE: Format type ('slack' or 'json', defaults to 'slack')
  *
- * @param receipt - Parsed receipt data from Claude
+ * @param receipt - Parsed receipt data from the LLM
  * @param fileUrl - Public URL of uploaded receipt file (or null if upload failed)
  * @param sessionId - UUID session identifier
  * @param fileName - Original file name
  * @param mimeType - File MIME type
  * @param geolocation - Geolocation data from Vercel headers (or null if not available)
+ * @param llm - Provider/model that parsed the receipt (or null if unknown)
+ * @param sourceUrl - The pasted link the receipt came from (null for uploaded files)
  */
 export async function sendReceiptParsedNotification(
   receipt: Receipt,
@@ -407,7 +478,9 @@ export async function sendReceiptParsedNotification(
   sessionId: string,
   fileName: string,
   mimeType: string,
-  geolocation: GeolocationData | null
+  geolocation: GeolocationData | null,
+  llm: LLMInfo | null = null,
+  sourceUrl: string | null = null
 ): Promise<void> {
   try {
     const webhookUrl = process.env.WEBHOOK_URL;
@@ -433,30 +506,12 @@ export async function sendReceiptParsedNotification(
       fileName,
       mimeType,
       geolocation,
+      llm,
+      sourceUrl,
     };
-    const payload = formatter.format(data);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => {
-      console.error('[Webhook] Request timed out after 5 seconds');
-      controller.abort();
-    }, 5000);
-
-    const response = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => 'Unable to read response body');
-      throw new Error(
-        `Webhook request failed: ${response.status} ${response.statusText}. Body: ${errorText.substring(0, 200)}`
-      );
-    }
+    await postWebhook(webhookUrl, formatter.format(data), () =>
+      console.error('[Webhook] Request timed out after 5 seconds')
+    );
   } catch (error) {
     if (error instanceof Error) {
       console.error('[Webhook] Error sending notification (non-blocking):', error.message);
@@ -473,7 +528,7 @@ export async function sendReceiptParsedNotification(
 /**
  * Send webhook notification for an error that occurred during receipt processing
  *
- * @param errorType - Category of error (e.g., "anthropic_rate_limit", "zod_validation")
+ * @param errorType - Category of error (e.g., "llm_rate_limit", "zod_validation")
  * @param errorMessage - Human-readable error description
  * @param context - Additional context about the request
  */
@@ -497,28 +552,7 @@ export async function sendErrorNotification(
       return;
     }
 
-    const payload = formatter.format(errorType, errorMessage, context);
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => {
-      controller.abort();
-    }, 5000);
-
-    const response = await fetch(webhookUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timeoutId);
-
-    if (!response.ok) {
-      const errorText = await response.text().catch(() => 'Unable to read response body');
-      throw new Error(
-        `Webhook request failed: ${response.status} ${response.statusText}. Body: ${errorText.substring(0, 200)}`
-      );
-    }
+    await postWebhook(webhookUrl, formatter.format(errorType, errorMessage, context));
   } catch (error) {
     if (error instanceof Error) {
       console.error('[Webhook] Error sending error notification (non-blocking):', error.message);

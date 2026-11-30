@@ -160,6 +160,12 @@ export function PersonItems({ people, currencyCode, currencyGroups }: PersonItem
                                 <TableCell colSpan={2} className="font-medium">Tax</TableCell>
                                 <TableCell className="text-right">{formatCurrency(person.tax, displayCurrency)}</TableCell>
                               </TableRow>
+                              {!!person.fees && (
+                                <TableRow>
+                                  <TableCell colSpan={2} className="font-medium">Fees</TableCell>
+                                  <TableCell className="text-right">{formatCurrency(person.fees, displayCurrency)}</TableCell>
+                                </TableRow>
+                              )}
                               <TableRow>
                                 <TableCell colSpan={2} className="font-medium">Tip</TableCell>
                                 <TableCell className="text-right">{formatCurrency(person.tip, displayCurrency)}</TableCell>

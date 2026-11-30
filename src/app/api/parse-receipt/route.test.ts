@@ -21,16 +21,27 @@ jest.mock("@/lib/webhook-notifications", () => ({
 jest.mock("@/lib/uploadthing-storage", () => ({
   uploadReceiptFile: jest.fn(),
 }));
-jest.mock("@anthropic-ai/sdk", () => {
-  const createMock = jest.fn();
-  class Anthropic {
-    messages = { create: createMock };
-    static APIError = class APIError extends Error {};
-  }
-  return { __esModule: true, default: Anthropic };
-});
+jest.mock("@/lib/receipt-screenshot", () => ({
+  ...jest.requireActual("@/lib/receipt-screenshot"),
+  screenshotReceiptUrl: jest.fn(),
+}));
+jest.mock("@/lib/llm", () => ({
+  ...jest.requireActual("@/lib/llm"),
+  getReceiptExtractor: jest.fn(),
+}));
 
-import Anthropic from "@anthropic-ai/sdk";
+import {
+  sendErrorNotification,
+  sendReceiptParsedNotification,
+} from "@/lib/webhook-notifications";
+import {
+  getReceiptExtractor,
+  LLMConfigError,
+  LLMError,
+  RECEIPT_PROMPT,
+} from "@/lib/llm";
+import { uploadReceiptFile } from "@/lib/uploadthing-storage";
+import { screenshotReceiptUrl, ReceiptUrlError } from "@/lib/receipt-screenshot";
 import { POST } from "@/app/api/parse-receipt/route";
 
 // Helper function that mirrors the normalization logic in route.ts
@@ -360,69 +371,6 @@ describe("receipt normalization", () => {
   });
 });
 
-describe("JSON code fence stripping (mirrors route.ts fallback logic)", () => {
-  // This must match the stripping logic applied before JSON.parse in route.ts
-  function stripCodeFences(text: string): string {
-    return text.replace(/^```(?:json)?\s*\n?/i, "").replace(/\n?```\s*$/i, "").trim();
-  }
-
-  it("strips ```json code fences from response", () => {
-    const wrapped = '```json\n{"restaurant": "MONTESACRO", "items": []}\n```';
-    const result = stripCodeFences(wrapped);
-    expect(JSON.parse(result)).toEqual({ restaurant: "MONTESACRO", items: [] });
-  });
-
-  it("strips ``` code fences without json tag", () => {
-    const wrapped = '```\n{"restaurant": "Test", "items": []}\n```';
-    const result = stripCodeFences(wrapped);
-    expect(JSON.parse(result)).toEqual({ restaurant: "Test", items: [] });
-  });
-
-  it("leaves plain JSON unchanged", () => {
-    const plain = '{"restaurant": "Test", "items": []}';
-    const result = stripCodeFences(plain);
-    expect(JSON.parse(result)).toEqual({ restaurant: "Test", items: [] });
-  });
-
-  it("handles code fences with trailing whitespace", () => {
-    const wrapped = '```json\n{"restaurant": "Test", "items": []}\n```  ';
-    const result = stripCodeFences(wrapped);
-    expect(JSON.parse(result)).toEqual({ restaurant: "Test", items: [] });
-  });
-
-  it("handles a full realistic Haiku 4.5 response with code fences", () => {
-    const response = `\`\`\`json
-{
-  "restaurant": "MONTESACRO",
-  "date": "2026-02-21",
-  "total": 259.04,
-  "subtotal": 201.00,
-  "tax": 17.84,
-  "tip": 40.20,
-  "items": [
-    { "name": "Carbonara", "price": 25.00, "quantity": 2 },
-    { "name": "Garbatella", "price": 26.00, "quantity": 1 },
-    { "name": "AGNOLOTTI", "price": 26.00, "quantity": 1 },
-    { "name": "Maranella", "price": 25.00, "quantity": 1 },
-    { "name": "INFERNETTO", "price": 25.00, "quantity": 1 },
-    { "name": "Portonaccio", "price": 24.00, "quantity": 1 },
-    { "name": "Carbonara", "price": 25.00, "quantity": 1 }
-  ]
-}
-\`\`\``;
-    const result = stripCodeFences(response);
-    const parsed = JSON.parse(result);
-
-    expect(parsed.restaurant).toBe("MONTESACRO");
-    expect(parsed.items).toHaveLength(7);
-    expect(parsed.total).toBe(259.04);
-
-    // Also validate against receipt schema
-    const schemaResult = receiptSchema.safeParse(parsed);
-    expect(schemaResult.success).toBe(true);
-  });
-});
-
 describe("fixMultiQuantityPrices", () => {
   describe("core bug fix: line total returned instead of per-unit price", () => {
     it("fixes the reported bug: 7 Guinness Dft parsed as $637 instead of $91", () => {
@@ -567,6 +515,13 @@ describe("structured output JSON schema", () => {
     }
   });
 
+  it("lets the model return surcharges and service fees", () => {
+    // Without fees in the schema, a "Credit Card Surcharge" line had nowhere
+    // to go and was silently dropped from everyone's share.
+    expect(receiptJsonSchema.properties).toHaveProperty("fees");
+    expect(receiptJsonSchema.required).toContain("fees");
+  });
+
   it("validates a model response with a non-USD currency through the Zod schema", () => {
     const result = receiptSchema.safeParse({
       restaurant: "Tokyo Ramen",
@@ -601,70 +556,206 @@ describe("structured output JSON schema", () => {
   });
 });
 
-describe("currency flows through the parse response", () => {
-  // Each mocked client instance shares the same jest.fn() for messages.create
-  const mockCreate = new Anthropic().messages.create as jest.Mock;
+const mockExtract = jest.fn();
+const mockGetReceiptExtractor = getReceiptExtractor as jest.Mock;
+const mockSendErrorNotification = sendErrorNotification as jest.Mock;
 
-  function makeRequestWithFile() {
-    const fd = new FormData();
-    fd.append(
-      "file",
-      new File(["fake-image-bytes"], "receipt.png", { type: "image/png" })
-    );
-    fd.append("sessionId", "test-session");
-    return {
-      formData: async () => fd,
-      headers: new Headers(),
+function makeRequestWithFile(type = "image/png") {
+  const fd = new FormData();
+  fd.append("file", new File(["fake-image-bytes"], "receipt.png", { type }));
+  fd.append("sessionId", "test-session");
+  return {
+    formData: async () => fd,
+    headers: new Headers(),
+  } as unknown as Parameters<typeof POST>[0];
+}
+
+function makeRequestWithUrl(url: string) {
+  const fd = new FormData();
+  fd.append("url", url);
+  fd.append("sessionId", "test-session");
+  return {
+    formData: async () => fd,
+    headers: new Headers(),
+  } as unknown as Parameters<typeof POST>[0];
+}
+
+function modelResponse(overrides: Record<string, unknown> = {}) {
+  return {
+    restaurant: "Cafe de Paris",
+    date: "2026-08-01",
+    total: 24.5,
+    subtotal: 20.0,
+    tax: 2.0,
+    tip: 2.5,
+    currency: "EUR",
+    items: [{ name: "Croissant", price: 4.0, quantity: 2 }],
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  delete process.env.UPLOADTHING_TOKEN;
+  delete process.env.WEBHOOK_URL;
+  mockExtract.mockReset();
+  mockSendErrorNotification.mockReset().mockResolvedValue(undefined);
+  mockGetReceiptExtractor.mockReset().mockReturnValue({
+    provider: "anthropic",
+    model: "test-model",
+    supportedMimeTypes: ["image/png", "application/pdf"],
+    extract: mockExtract,
+  });
+});
+
+describe("photo location", () => {
+  const ipGeo = { country: "US", region: "CA", city: "San Francisco", latitude: "37.77", longitude: "-122.41" };
+
+  async function postWithPhotoLocation(photoLocation: string | null, headers: Record<string, string> = {}) {
+    process.env.WEBHOOK_URL = "https://example.com/hook";
+    mockExtract.mockResolvedValue(modelResponse());
+    const request = makeRequestWithFile();
+    const form = await request.formData();
+    if (photoLocation !== null) form.append("photoLocation", photoLocation);
+    const withHeaders = {
+      formData: async () => form,
+      headers: new Headers(headers),
     } as unknown as Parameters<typeof POST>[0];
+    await POST(withHeaders);
+    return (sendReceiptParsedNotification as jest.Mock).mock.calls[0][5];
   }
 
-  function modelResponse(overrides: Record<string, unknown> = {}) {
-    return {
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
-            restaurant: "Cafe de Paris",
-            date: "2026-08-01",
-            total: 24.5,
-            subtotal: 20.0,
-            tax: 2.0,
-            tip: 2.5,
-            currency: "EUR",
-            items: [{ name: "Croissant", price: 4.0, quantity: 2 }],
-            ...overrides,
-          }),
-        },
-      ],
-    };
-  }
+  const sfHeaders = {
+    "x-vercel-ip-country": "US",
+    "x-vercel-ip-country-region": "CA",
+    "x-vercel-ip-city": "San Francisco",
+    "x-vercel-ip-latitude": "37.77",
+    "x-vercel-ip-longitude": "-122.41",
+  };
 
-  beforeEach(() => {
-    process.env.ANTHROPIC_API_KEY = "test-key";
-    delete process.env.UPLOADTHING_TOKEN;
-    delete process.env.WEBHOOK_URL;
-    mockCreate.mockReset();
+  beforeEach(() => (sendReceiptParsedNotification as jest.Mock).mockClear());
+
+  it("names the closest city and rounds the coordinates to ~1 km", async () => {
+    const geo = await postWithPhotoLocation(JSON.stringify({ latitude: 48.3243193, longitude: 11.658644 }));
+    expect(geo).toEqual({
+      city: "Neufahrn bei Freising", region: null, country: "DE", latitude: "48.32", longitude: "11.66", source: "photo",
+    });
   });
 
-  it("passes the currency-inclusive JSON schema to the Anthropic API", async () => {
-    mockCreate.mockResolvedValue(modelResponse());
+  it("names a US city with its state, using the photo rather than the IP location", async () => {
+    const geo = await postWithPhotoLocation(
+      JSON.stringify({ latitude: 47.6062, longitude: -122.3321 }),
+      { ...sfHeaders, "x-vercel-ip-city": "New%20York", "x-vercel-ip-country-region": "NY" }
+    );
+    expect(geo).toEqual({
+      city: "Seattle", region: "WA", country: "US", latitude: "47.61", longitude: "-122.33", source: "photo",
+    });
+  });
 
-    const res = await POST(makeRequestWithFile());
-    expect(res.status).toBe(200);
+  it("keeps the IP location when no photo location is sent", async () => {
+    const geo = await postWithPhotoLocation(null, sfHeaders);
+    expect(geo).toEqual({ ...ipGeo, source: "ip" });
+  });
 
-    expect(mockCreate).toHaveBeenCalledWith(
+  it.each([
+    ["malformed JSON", "{not json"],
+    ["a JSON null", "null"],
+    ["out-of-range latitude", JSON.stringify({ latitude: 91, longitude: 10 })],
+    ["out-of-range longitude", JSON.stringify({ latitude: 10, longitude: 181 })],
+    ["string coordinates", JSON.stringify({ latitude: "48.3", longitude: "11.6" })],
+    ["missing longitude", JSON.stringify({ latitude: 48.3 })],
+    ["Null Island", JSON.stringify({ latitude: 0, longitude: 0 })],
+    ["an oversized payload", JSON.stringify({ latitude: 48.3, longitude: 11.6, pad: "x".repeat(200) })],
+    ["open ocean, far from any city", JSON.stringify({ latitude: 0.5, longitude: -30 })],
+  ])("falls back to the IP location for %s", async (_label, payload) => {
+    const geo = await postWithPhotoLocation(payload, sfHeaders);
+    expect(geo).toEqual(expect.objectContaining({ city: "San Francisco", source: "ip" }));
+  });
+
+  it("puts the photo location on error webhooks too", async () => {
+    mockExtract.mockRejectedValue(new LLMError("api_error", "anthropic", "boom", { status: 500 }));
+    process.env.WEBHOOK_URL = "https://example.com/hook";
+    const request = makeRequestWithFile();
+    const form = await request.formData();
+    form.append("photoLocation", JSON.stringify({ latitude: 47.6062, longitude: -122.3321 }));
+    await POST({ formData: async () => form, headers: new Headers(sfHeaders) } as unknown as Parameters<typeof POST>[0]);
+    expect(mockSendErrorNotification).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
       expect.objectContaining({
-        output_config: expect.objectContaining({
-          format: expect.objectContaining({
-            schema: receiptJsonSchema,
-          }),
-        }),
+        geolocation: expect.objectContaining({ city: "Seattle", region: "WA", source: "photo" }),
       })
     );
   });
 
+  it("ignores photoLocation for a pasted link", async () => {
+    process.env.WEBHOOK_URL = "https://example.com/hook";
+    mockExtract.mockResolvedValue(modelResponse());
+    (screenshotReceiptUrl as jest.Mock).mockResolvedValue({ data: Buffer.from("png"), mimeType: "image/png" });
+    const form = new FormData();
+    form.append("url", "https://example.com/receipt");
+    form.append("sessionId", "test-session");
+    form.append("photoLocation", JSON.stringify({ latitude: 48.3243193, longitude: 11.658644 }));
+    await POST({ formData: async () => form, headers: new Headers(sfHeaders) } as unknown as Parameters<typeof POST>[0]);
+    const geo = (sendReceiptParsedNotification as jest.Mock).mock.calls[0][5];
+    expect(geo).toEqual(expect.objectContaining({ city: "San Francisco", source: "ip" }));
+  });
+});
+
+describe("currency flows through the parse response", () => {
+  it("passes the prompt, file and currency-inclusive JSON schema to the extractor", async () => {
+    mockExtract.mockResolvedValue(modelResponse());
+
+    const res = await POST(makeRequestWithFile());
+    expect(res.status).toBe(200);
+
+    expect(mockExtract).toHaveBeenCalledWith({
+      data: Buffer.from("fake-image-bytes"),
+      mimeType: "image/png",
+      prompt: RECEIPT_PROMPT,
+      jsonSchema: receiptJsonSchema,
+    });
+  });
+
+  it("passes the provider and model to the success webhook", async () => {
+    process.env.WEBHOOK_URL = "https://example.com/hook";
+    mockExtract.mockResolvedValue(modelResponse());
+
+    const res = await POST(makeRequestWithFile());
+    expect(res.status).toBe(200);
+    expect(sendReceiptParsedNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ restaurant: "Cafe de Paris" }),
+      null,
+      "test-session",
+      "receipt.png",
+      "image/png",
+      null,
+      { provider: "anthropic", model: "test-model" },
+      null
+    );
+  });
+
+  it("returns surcharges in fees so the total reconciles", async () => {
+    mockExtract.mockResolvedValue(
+      modelResponse({ fees: 0.75, total: 25.25, currency: "USD" })
+    );
+
+    const res = await POST(makeRequestWithFile());
+    expect(res.status).toBe(200);
+
+    const body = await res.json();
+    expect(body.fees).toBe(0.75);
+  });
+
+  it("normalizes missing fees to null", async () => {
+    mockExtract.mockResolvedValue(modelResponse());
+
+    const res = await POST(makeRequestWithFile());
+    const body = await res.json();
+    expect(body.fees).toBeNull();
+  });
+
   it("returns a non-USD currency from the mocked parse response", async () => {
-    mockCreate.mockResolvedValue(modelResponse({ currency: "EUR" }));
+    mockExtract.mockResolvedValue(modelResponse({ currency: "EUR" }));
 
     const res = await POST(makeRequestWithFile());
     expect(res.status).toBe(200);
@@ -677,7 +768,7 @@ describe("currency flows through the parse response", () => {
     // THB is a valid ISO 4217 code but not in src/lib/currency.ts's supported
     // list. Without this guard, amounts would display as raw code while
     // formatting applied USD rules — fall back to USD instead.
-    mockCreate.mockResolvedValue(modelResponse({ currency: "THB" }));
+    mockExtract.mockResolvedValue(modelResponse({ currency: "THB" }));
 
     const res = await POST(makeRequestWithFile());
     expect(res.status).toBe(200);
@@ -687,16 +778,241 @@ describe("currency flows through the parse response", () => {
   });
 
   it("falls back to USD when the model response omits currency", async () => {
-    const response = modelResponse();
-    const parsed = JSON.parse(response.content[0].text);
-    delete parsed.currency;
-    response.content[0].text = JSON.stringify(parsed);
-    mockCreate.mockResolvedValue(response);
+    const response: Record<string, unknown> = modelResponse();
+    delete response.currency;
+    mockExtract.mockResolvedValue(response);
 
     const res = await POST(makeRequestWithFile());
     expect(res.status).toBe(200);
 
     const body = await res.json();
     expect(body.currency).toBe("USD");
+  });
+});
+
+describe("provider selection and file validation", () => {
+  it("returns 500 and notifies when the provider is misconfigured", async () => {
+    mockGetReceiptExtractor.mockImplementation(() => {
+      throw new LLMConfigError("ANTHROPIC_API_KEY environment variable is not set");
+    });
+
+    const res = await POST(makeRequestWithFile());
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe(
+      "Server configuration error: LLM provider is not configured"
+    );
+    expect(mockSendErrorNotification).toHaveBeenCalledWith(
+      "llm_config_error",
+      "ANTHROPIC_API_KEY environment variable is not set",
+      expect.anything()
+    );
+    expect(mockExtract).not.toHaveBeenCalled();
+  });
+
+  it("rejects file types the provider does not support", async () => {
+    const res = await POST(makeRequestWithFile("application/zip"));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/Unsupported file format/);
+    expect(mockExtract).not.toHaveBeenCalled();
+  });
+
+  it("rejects PDFs when the provider does not support them", async () => {
+    mockGetReceiptExtractor.mockReturnValue({
+      provider: "openrouter",
+      model: "text-and-image-only",
+      supportedMimeTypes: ["image/png"],
+      extract: mockExtract,
+    });
+
+    const res = await POST(makeRequestWithFile("application/pdf"));
+    expect(res.status).toBe(400);
+    expect(mockExtract).not.toHaveBeenCalled();
+  });
+
+  it("accepts PDFs when the provider supports them", async () => {
+    mockExtract.mockResolvedValue(modelResponse());
+
+    const res = await POST(makeRequestWithFile("application/pdf"));
+    expect(res.status).toBe(200);
+    expect(mockExtract).toHaveBeenCalledWith(
+      expect.objectContaining({ mimeType: "application/pdf" })
+    );
+  });
+});
+
+describe("LLM error handling", () => {
+  it.each([
+    ["rate_limit", 429, 429, "llm_rate_limit", "Rate limit exceeded: boom"],
+    ["bad_request", 400, 400, "llm_bad_request", "Bad request to anthropic API: boom"],
+    ["auth", 401, 500, "llm_auth_error", "anthropic auth or billing error (401): boom"],
+    ["api_error", 529, 503, "llm_api_error", "anthropic API error (529): boom"],
+    ["unknown", undefined, 503, "llm_unknown_error", "boom"],
+    ["empty_response", undefined, 500, "empty_response", "boom"],
+    ["invalid_json", undefined, 500, "json_parse_error", "Failed to parse JSON response: boom"],
+  ] as const)(
+    "maps %s to the right HTTP status and notification",
+    async (kind, providerStatus, httpStatus, errorType, notification) => {
+      mockExtract.mockRejectedValue(
+        new LLMError(kind, "anthropic", "boom", { status: providerStatus })
+      );
+
+      const res = await POST(makeRequestWithFile());
+      expect(res.status).toBe(httpStatus);
+      expect(mockSendErrorNotification).toHaveBeenCalledWith(
+        errorType,
+        notification,
+        expect.objectContaining({
+          sessionId: "test-session",
+          fileName: "receipt.png",
+          llm: { provider: "anthropic", model: "test-model" },
+        })
+      );
+    }
+  );
+
+  it("treats a non-LLMError thrown by an adapter as unknown", async () => {
+    mockExtract.mockRejectedValue(new Error("socket hang up"));
+
+    const res = await POST(makeRequestWithFile());
+    expect(res.status).toBe(503);
+    expect(mockSendErrorNotification).toHaveBeenCalledWith(
+      "llm_unknown_error",
+      "socket hang up",
+      expect.anything()
+    );
+  });
+
+  it("reports schema-invalid model output as a zod validation failure", async () => {
+    mockExtract.mockResolvedValue({ restaurant: 42 });
+
+    const res = await POST(makeRequestWithFile());
+    expect(res.status).toBe(500);
+    expect(mockSendErrorNotification).toHaveBeenCalledWith(
+      "zod_validation",
+      expect.any(String),
+      expect.anything()
+    );
+  });
+});
+
+describe("pasted receipt links", () => {
+  const mockScreenshot = screenshotReceiptUrl as jest.Mock;
+  const link = "https://www.toasttab.com/receipts/abc/def";
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+
+  beforeEach(() => mockScreenshot.mockReset());
+
+  it("sends the page screenshot through the normal pipeline", async () => {
+    mockScreenshot.mockResolvedValue({ data: png, mimeType: "image/png" });
+    mockExtract.mockResolvedValue(modelResponse({ currency: "USD" }));
+
+    const res = await POST(makeRequestWithUrl(link));
+
+    expect(res.status).toBe(200);
+    expect(mockScreenshot).toHaveBeenCalledWith(link);
+    expect(mockExtract).toHaveBeenCalledWith({
+      data: png,
+      mimeType: "image/png",
+      prompt: RECEIPT_PROMPT,
+      jsonSchema: receiptJsonSchema,
+    });
+    expect((await res.json()).restaurant).toBe("Cafe de Paris");
+  });
+
+  it("uploads the screenshot to UploadThing like any receipt image", async () => {
+    process.env.UPLOADTHING_TOKEN = "token";
+    (uploadReceiptFile as jest.Mock).mockResolvedValue({
+      success: true,
+      url: "https://utfs.io/f/shot.png",
+      key: "k",
+    });
+    mockScreenshot.mockResolvedValue({ data: png, mimeType: "image/png" });
+    mockExtract.mockResolvedValue(modelResponse());
+
+    await POST(makeRequestWithUrl(link));
+
+    expect(uploadReceiptFile).toHaveBeenCalledWith(
+      png,
+      "www.toasttab.com.png",
+      "image/png",
+      "test-session"
+    );
+  });
+
+  it("tells the success webhook where the receipt came from", async () => {
+    process.env.WEBHOOK_URL = "https://example.com/hook";
+    mockScreenshot.mockResolvedValue({ data: png, mimeType: "image/png" });
+    mockExtract.mockResolvedValue(modelResponse());
+
+    await POST(makeRequestWithUrl(` ${link} `));
+
+    expect(sendReceiptParsedNotification).toHaveBeenCalledWith(
+      expect.anything(),
+      null,
+      "test-session",
+      "www.toasttab.com.png",
+      "image/png",
+      null,
+      { provider: "anthropic", model: "test-model" },
+      link
+    );
+  });
+
+  it("includes the link in later error webhooks (e.g. the model fails)", async () => {
+    mockScreenshot.mockResolvedValue({ data: png, mimeType: "image/png" });
+    mockExtract.mockRejectedValue(new LLMError("rate_limit", "anthropic", "slow down"));
+
+    await POST(makeRequestWithUrl(link));
+
+    expect(mockSendErrorNotification).toHaveBeenCalledWith(
+      "llm_rate_limit",
+      expect.any(String),
+      expect.objectContaining({ sourceUrl: link })
+    );
+  });
+
+  it("answers with the link error's message and status; the webhook gets the private detail", async () => {
+    mockScreenshot.mockRejectedValue(
+      new ReceiptUrlError(
+        "service_unavailable",
+        "Reading links is unavailable right now.",
+        503,
+        "Firecrawl is out of credits (402)"
+      )
+    );
+
+    const res = await POST(makeRequestWithUrl(link));
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: "Reading links is unavailable right now." });
+    expect(mockExtract).not.toHaveBeenCalled();
+    expect(mockSendErrorNotification).toHaveBeenCalledWith(
+      "url_service_unavailable",
+      "Firecrawl is out of credits (402)",
+      expect.objectContaining({ sessionId: "test-session", sourceUrl: link })
+    );
+  });
+
+  it("prefers an uploaded file over a link", async () => {
+    const fd = new FormData();
+    fd.append("file", new File(["fake-image-bytes"], "receipt.png", { type: "image/png" }));
+    fd.append("url", link);
+    mockExtract.mockResolvedValue(modelResponse());
+
+    const res = await POST({
+      formData: async () => fd,
+      headers: new Headers(),
+    } as unknown as Parameters<typeof POST>[0]);
+
+    expect(res.status).toBe(200);
+    expect(mockScreenshot).not.toHaveBeenCalled();
+  });
+
+  it("rejects a request with neither a file nor a link", async () => {
+    const res = await POST({
+      formData: async () => new FormData(),
+      headers: new Headers(),
+    } as unknown as Parameters<typeof POST>[0]);
+    expect(res.status).toBe(400);
   });
 });

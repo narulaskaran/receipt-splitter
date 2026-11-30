@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
@@ -8,14 +8,21 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft, ArrowRight, UploadCloud, Users, ListChecks, DollarSign } from "lucide-react";
 
 import { ReceiptUploader } from "@/components/receipt-uploader";
+import {
+  SHARE_TARGET_EMPTY,
+  SHARE_TARGET_OK,
+  SHARE_TARGET_PARAM,
+  takeSharedFiles,
+} from "@/lib/share-target";
 import { ParsedReceiptsList } from "@/components/parsed-receipts-list";
 import { PeopleManager } from "@/components/people-manager";
 import { GroupManager } from "@/components/group-manager";
 import { ItemAssignment } from "@/components/item-assignment";
 import { ResultsSummary } from "@/components/results-summary";
 import { PersonItems } from "@/components/person-items";
-import { KofiButton } from "@/components/kofi-button";
+import { SupportFooter, SupportBanner } from "@/components/support-links";
 import { ValidationErrors } from "@/components/validation-errors";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 import {
   type Receipt,
@@ -90,6 +97,21 @@ function receiptMatchesSessionCurrencies(
   return existing.includes(normalizeCurrencyCode(receipt.currency));
 }
 
+/**
+ * Applies a change to receipts, assignments, or people and recomputes each
+ * person's totals so they never go stale.
+ */
+function withPersonTotals(
+  prev: ReceiptState,
+  patch: Partial<Pick<ReceiptState, "receipts" | "assignedItems" | "people">>
+): ReceiptState {
+  const next = { ...prev, ...patch };
+  return {
+    ...next,
+    people: calculateSessionPersonTotals(next.receipts, next.people, next.assignedItems),
+  };
+}
+
 function addParsedReceipt(
   prev: ReceiptState,
   receipt: Receipt,
@@ -116,14 +138,7 @@ function addParsedReceipt(
   return {
     status: "added",
     next: {
-      ...prev,
-      receipts: nextReceipts,
-      assignedItems: nextAssigned,
-      people: calculateSessionPersonTotals(
-        nextReceipts,
-        prev.people,
-        nextAssigned
-      ),
+      ...withPersonTotals(prev, { receipts: nextReceipts, assignedItems: nextAssigned }),
       error: null,
     },
   };
@@ -158,16 +173,7 @@ function removeReceiptFromState(
   const nextReceipts = prev.receipts.filter((stored) => stored.id !== receiptId);
   const nextAssigned = new Map(prev.assignedItems);
   nextAssigned.delete(receiptId);
-  return {
-    ...prev,
-    receipts: nextReceipts,
-    assignedItems: nextAssigned,
-    people: calculateSessionPersonTotals(
-      nextReceipts,
-      prev.people,
-      nextAssigned
-    ),
-  };
+  return withPersonTotals(prev, { receipts: nextReceipts, assignedItems: nextAssigned });
 }
 
 function updateReceiptInState(
@@ -195,17 +201,10 @@ function updateReceiptInState(
     nextOuter.set(receiptId, remappedAssignments);
   }
 
-  return {
-    ...prev,
-    receipts: nextReceipts,
-    assignedItems: nextOuter,
-    people: calculateSessionPersonTotals(
-      nextReceipts,
-      prev.people,
-      nextOuter
-    ),
-  };
+  return withPersonTotals(prev, { receipts: nextReceipts, assignedItems: nextOuter });
 }
+
+const TAB_ORDER = ["upload", "people", "assign", "results"] as const;
 
 export default function Home() {
   const [state, setState] = useState<ReceiptState>(emptyReceiptState);
@@ -220,7 +219,7 @@ export default function Home() {
     setState(next);
   };
 
-  const activeReceipt = state.receipts[0]?.receipt ?? null;
+  const currency = sessionCurrency(state.receipts);
 
   const validationResult = useMemo(() => {
     return validateSessionInvariants(
@@ -288,6 +287,44 @@ export default function Home() {
       setHasSession(false);
     }
   }, []);
+
+  // Receipts shared to the installed app (Web Share Target): the service worker
+  // stashed them and redirected here with a SHARE_TARGET_PARAM value. State
+  // updates are applied in order, so the uploader never sees the shared files
+  // before the restored session above (it needs the restored receipt count to
+  // enforce the per-split limit).
+  const [sharedFiles, setSharedFiles] = useState<File[]>([]);
+  useEffect(() => {
+    const status = new URLSearchParams(window.location.search).get(
+      SHARE_TARGET_PARAM
+    );
+    if (status === null) return;
+    window.history.replaceState(null, "", window.location.pathname);
+
+    if (status !== SHARE_TARGET_OK) {
+      toast.error(
+        status === SHARE_TARGET_EMPTY
+          ? "That wasn't a receipt image or PDF. Please choose a photo or PDF of a receipt."
+          : "Couldn't receive the shared receipt. Please choose it again."
+      );
+      return;
+    }
+    takeSharedFiles()
+      .then((files) => {
+        if (files.length === 0) {
+          console.warn("Share target: no shared files were waiting");
+          toast.error("Couldn't find the shared receipt. Please choose it again.");
+          return;
+        }
+        setActiveTab("upload");
+        setSharedFiles(files);
+      })
+      .catch((error) => {
+        console.error("Failed to read shared files:", error);
+        toast.error("Couldn't read the shared receipt. Please choose it again.");
+      });
+  }, []);
+  const clearSharedFiles = useCallback(() => setSharedFiles([]), []);
 
   // Save session to localStorage on state or tab change
   useEffect(() => {
@@ -417,16 +454,9 @@ export default function Home() {
       nextAssigned = nextOuter;
     }
 
-    const next = {
-      ...prevState,
-      people: calculateSessionPersonTotals(
-        prevState.receipts,
-        updatedPeople,
-        nextAssigned
-      ),
-      assignedItems: nextAssigned,
-    };
-    commitState(next);
+    commitState(
+      withPersonTotals(prevState, { people: updatedPeople, assignedItems: nextAssigned })
+    );
   };
 
   // Handle receipt updates. Currency changes require explicit confirmation.
@@ -483,16 +513,7 @@ export default function Home() {
     }
     nextOuter.set(receiptId, inner);
 
-    const next = {
-      ...prevState,
-      assignedItems: nextOuter,
-      people: calculateSessionPersonTotals(
-        prevState.receipts,
-        prevState.people,
-        nextOuter
-      ),
-    };
-    commitState(next);
+    commitState(withPersonTotals(prevState, { assignedItems: nextOuter }));
   };
 
   // Update loading state
@@ -556,34 +577,11 @@ export default function Home() {
     });
   };
 
-  // Navigate to the next tab
-  const goToNextTab = () => {
-    switch (activeTab) {
-      case "upload":
-        setActiveTab("people");
-        break;
-      case "people":
-        setActiveTab("assign");
-        break;
-      case "assign":
-        setActiveTab("results");
-        break;
-    }
-  };
-
-  // Navigate to the previous tab
-  const goToPreviousTab = () => {
-    switch (activeTab) {
-      case "people":
-        setActiveTab("upload");
-        break;
-      case "assign":
-        setActiveTab("people");
-        break;
-      case "results":
-        setActiveTab("assign");
-        break;
-    }
+  // Navigate to the adjacent tab, staying put at either end
+  const goToAdjacentTab = (step: 1 | -1) => {
+    const index = TAB_ORDER.indexOf(activeTab as (typeof TAB_ORDER)[number]);
+    const target = TAB_ORDER[index + step];
+    if (index !== -1 && target) setActiveTab(target);
   };
 
   // Check if can proceed to next tab
@@ -628,16 +626,7 @@ export default function Home() {
       `Split remaining items on ${receiptRestaurantName(stored)}.`
     );
 
-    const next = {
-      ...prevState,
-      assignedItems: nextOuter,
-      people: calculateSessionPersonTotals(
-        prevState.receipts,
-        prevState.people,
-        nextOuter
-      ),
-    };
-    commitState(next);
+    commitState(withPersonTotals(prevState, { assignedItems: nextOuter }));
   };
 
   const hasReceipt = state.receipts.length > 0;
@@ -646,10 +635,10 @@ export default function Home() {
 
   return (
     <main className="container mx-auto px-4 py-8 max-w-4xl">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
         <div className="w-full sm:w-auto">
-          <h1 className="text-3xl font-bold mb-2">Receipt Splitter</h1>
-          <p className="text-muted-foreground">
+          <h1 className="text-2xl font-semibold tracking-tight">Receipt Splitter</h1>
+          <p className="text-sm text-muted-foreground">
             Upload receipts, add people, and split the day
           </p>
         </div>
@@ -672,7 +661,7 @@ export default function Home() {
           <Button
             variant="outline"
             size="sm"
-            onClick={goToPreviousTab}
+            onClick={() => goToAdjacentTab(-1)}
             disabled={activeTab === "upload"}
             className="flex items-center gap-1"
           >
@@ -682,7 +671,7 @@ export default function Home() {
           <Button
             variant="default"
             size="sm"
-            onClick={goToNextTab}
+            onClick={() => goToAdjacentTab(1)}
             disabled={!canGoToNextTab()}
             className="flex items-center gap-1"
           >
@@ -733,9 +722,9 @@ export default function Home() {
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <Progress
                 value={progress}
-                className="w-full sm:w-48"
+                className="h-1 w-full sm:w-48"
               />
-              <span className="text-sm whitespace-nowrap w-12">
+              <span className="text-xs text-muted-foreground tabular-nums whitespace-nowrap w-10 text-right">
                 {Math.round(progress)}%
               </span>
             </div>
@@ -750,6 +739,8 @@ export default function Home() {
             resetImageTrigger={resetImageTrigger}
             maxRemaining={MAX_RECEIPTS_PER_SESSION - state.receipts.length}
             hasReceipts={hasReceipt}
+            incomingFiles={sharedFiles}
+            onIncomingFilesHandled={clearSharedFiles}
           />
 
           <ParsedReceiptsList
@@ -810,7 +801,11 @@ export default function Home() {
         </TabsContent>
 
         <TabsContent value="results" className="space-y-6">
-          <ValidationErrors errors={validationResult.errors} currencyCode={activeReceipt?.currency} />
+          <SupportBanner>
+            Saved you some math? A coffee helps cover our costs.
+          </SupportBanner>
+
+          <ValidationErrors errors={validationResult.errors} currencyCode={currency} />
 
           {currencyTotals.map((group) => {
             const groupReceipts = receiptsInCurrency(state.receipts, group.currency);
@@ -838,15 +833,15 @@ export default function Home() {
 
           <PersonItems
             people={state.people}
-            currencyCode={sessionCurrency(state.receipts)}
+            currencyCode={currency}
             currencyGroups={currencyTotals}
           />
         </TabsContent>
       </Tabs>
 
-      <div className="flex justify-between items-center w-full mt-4">
-        <KofiButton />
-      </div>
+      <SupportFooter>
+        <ThemeToggle />
+      </SupportFooter>
     </main>
   );
 }

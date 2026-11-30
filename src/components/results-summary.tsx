@@ -16,6 +16,7 @@ import {
   type ReceiptValidationResult,
   type SessionCurrencyTotals,
 } from "@/lib/receipt-utils";
+import { parseDateString } from "@/lib/date-utils";
 import {
   generateShareableUrl,
   validateSerializationInput,
@@ -64,6 +65,7 @@ export function ResultsSummary({
   const showBreakdown = (receiptBreakdown?.length ?? 0) > 1;
   const isSingleCurrency = (currencyGroups?.length ?? 1) === 1;
   const showDayTotalHeading = showBreakdown || !isSingleCurrency;
+  const showFees = people.some((person) => !!person.fees);
 
   // Create a shareable text summary matching on-screen order:
   // Day total (people amounts), then By receipt (restaurant + date).
@@ -100,7 +102,7 @@ export function ResultsSummary({
     }
 
     if (receiptDate) {
-      text += `Date: ${new Date(receiptDate).toLocaleDateString()}\n`;
+      text += `Date: ${parseDateString(receiptDate)?.toLocaleDateString() ?? receiptDate}\n`;
     }
 
     text += "\nAmount owed by each person:\n";
@@ -151,24 +153,24 @@ export function ResultsSummary({
 
     setShareStatus("copying");
 
+    const fail = (message: string) => {
+      setShareStatus("error");
+      toast.error(message);
+      setTimeout(() => setShareStatus("idle"), 2000);
+    };
+
     try {
       // Check validation errors first
       if (validationResult && !validationResult.isValid) {
-        setShareStatus("error");
-        toast.error(
+        fail(
           "Cannot share split with validation errors. Please fix the issues shown above before sharing."
         );
-        setTimeout(() => setShareStatus("idle"), 2000);
         return;
       }
 
       // Validate that we have required data to share
       if (!cleanPhone) {
-        setShareStatus("error");
-        toast.error(
-          "Phone number is required to share splits with Venmo payment functionality."
-        );
-        setTimeout(() => setShareStatus("idle"), 2000);
+        fail("Phone number is required to share splits with Venmo payment functionality.");
         return;
       }
 
@@ -179,9 +181,7 @@ export function ResultsSummary({
         receiptDate
       );
       if (!validation.isValid) {
-        setShareStatus("error");
-        toast.error(`Cannot share split: ${validation.errorMessages.join(", ")}`);
-        setTimeout(() => setShareStatus("idle"), 2000);
+        fail(`Cannot share split: ${validation.errorMessages.join(", ")}`);
         return;
       }
 
@@ -216,9 +216,7 @@ export function ResultsSummary({
       setTimeout(() => setShareStatus("idle"), 3000);
     } catch (error) {
       console.error("Error sharing split:", error);
-      setShareStatus("error");
-      toast.error("Failed to copy share link. Please try again.");
-      setTimeout(() => setShareStatus("idle"), 2000);
+      fail("Failed to copy share link. Please try again.");
     }
   };
 
@@ -236,52 +234,6 @@ export function ResultsSummary({
 
   return (
     <div className="w-full flex flex-col gap-4">
-      {isSingleCurrency ? (
-        <div className="flex flex-col gap-3">
-          <label
-            htmlFor="venmo-phone"
-            className="font-medium text-sm sm:text-base"
-          >
-            Your Phone Number (for Venmo):
-          </label>
-          <div className="flex gap-3">
-            <input
-              id="venmo-phone"
-              type="tel"
-              placeholder="e.g. 555-123-4567"
-              value={phoneNumber}
-              onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ""))}
-              className="flex-1 min-h-[44px] border rounded-lg px-4 py-2 text-base sm:text-sm transition-all duration-200 focus:ring-2 focus:ring-primary/20 focus:border-primary"
-            />
-            <Button
-              variant={shareStatus === "success" ? "default" : "outline"}
-              className="flex items-center justify-center gap-2 text-base sm:text-sm font-medium transition-all duration-200 hover:shadow-md active:scale-95 whitespace-nowrap"
-              onClick={shareSplit}
-              disabled={!canShareSplit || shareStatus === "copying"}
-            >
-              {shareStatus === "copying" && (
-                <div className="h-5 w-5 sm:h-4 sm:w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
-              )}
-              {shareStatus === "success" && (
-                <Check className="h-5 w-5 sm:h-4 sm:w-4" />
-              )}
-              {shareStatus === "idle" && (
-                <Link2 className="h-5 w-5 sm:h-4 sm:w-4" />
-              )}
-              {shareStatus === "error" && (
-                <Link2 className="h-5 w-5 sm:h-4 sm:w-4" />
-              )}
-              <span>
-                {shareStatus === "copying" && "Copying..."}
-                {shareStatus === "success" && "Copied!"}
-                {(shareStatus === "idle" || shareStatus === "error") &&
-                  "Share Split"}
-              </span>
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
       <Card className="w-full">
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <CardTitle className="text-xl sm:text-2xl">
@@ -330,6 +282,11 @@ export function ResultsSummary({
                   <TableHead className="text-right min-w-[60px] hidden sm:table-cell">
                     Tax
                   </TableHead>
+                  {showFees && (
+                    <TableHead className="text-right min-w-[60px] hidden sm:table-cell">
+                      Fees
+                    </TableHead>
+                  )}
                   <TableHead className="text-right min-w-[60px] hidden sm:table-cell">
                     Tip
                   </TableHead>
@@ -350,7 +307,11 @@ export function ResultsSummary({
                         {/* Mobile-only breakdown */}
                         <div className="text-xs text-muted-foreground mt-1 sm:hidden">
                           Subtotal: {formatCurrency(person.totalBeforeTax, currencyCode)} •
-                          Tax: {formatCurrency(person.tax, currencyCode)} • Tip:{" "}
+                          Tax: {formatCurrency(person.tax, currencyCode)} •
+                          {showFees && (
+                            <> Fees: {formatCurrency(person.fees ?? 0, currencyCode)} •</>
+                          )}{" "}
+                          Tip:{" "}
                           {formatCurrency(person.tip, currencyCode)}
                         </div>
                       </div>
@@ -361,11 +322,16 @@ export function ResultsSummary({
                     <TableCell className="text-right py-4 hidden sm:table-cell">
                       {formatCurrency(person.tax, currencyCode)}
                     </TableCell>
+                    {showFees && (
+                      <TableCell className="text-right py-4 hidden sm:table-cell">
+                        {formatCurrency(person.fees ?? 0, currencyCode)}
+                      </TableCell>
+                    )}
                     <TableCell className="text-right py-4 hidden sm:table-cell">
                       {formatCurrency(person.tip, currencyCode)}
                     </TableCell>
                     <TableCell className="text-right py-4">
-                      <span className="font-bold text-lg text-primary">
+                      <span className="font-bold text-lg text-primary tabular-nums">
                         {formatCurrency(person.finalTotal, currencyCode)}
                       </span>
                     </TableCell>
@@ -412,7 +378,7 @@ export function ResultsSummary({
                               <TableCell className="font-medium py-2">
                                 {person.name}
                               </TableCell>
-                              <TableCell className="text-right py-2">
+                              <TableCell className="text-right py-2 tabular-nums">
                                 {formatCurrency(person.finalTotal, currencyCode)}
                               </TableCell>
                             </TableRow>
@@ -428,6 +394,51 @@ export function ResultsSummary({
           </div>
         </CardContent>
       </Card>
+
+      {isSingleCurrency ? (
+        <Card className="w-full">
+          <CardContent className="flex flex-col gap-3">
+            <label
+              htmlFor="venmo-phone"
+              className="font-medium text-sm sm:text-base"
+            >
+              Your phone number (for Venmo requests)
+            </label>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <input
+                id="venmo-phone"
+                type="tel"
+                placeholder="e.g. 555-123-4567"
+                value={phoneNumber}
+                onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ""))}
+                className="flex-1 min-h-[44px] border rounded-lg px-4 py-2 text-base sm:text-sm transition-all duration-200 focus:ring-2 focus:ring-primary/20 focus:border-primary"
+              />
+              <Button
+                variant={shareStatus === "success" ? "default" : "outline"}
+                className="flex items-center justify-center gap-2 text-base sm:text-sm font-medium transition-all duration-200 hover:shadow-md active:scale-95 whitespace-nowrap"
+                onClick={shareSplit}
+                disabled={!canShareSplit || shareStatus === "copying"}
+              >
+                {shareStatus === "copying" && (
+                  <div className="h-5 w-5 sm:h-4 sm:w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                )}
+                {shareStatus === "success" && (
+                  <Check className="h-5 w-5 sm:h-4 sm:w-4" />
+                )}
+                {(shareStatus === "idle" || shareStatus === "error") && (
+                  <Link2 className="h-5 w-5 sm:h-4 sm:w-4" />
+                )}
+                <span>
+                  {shareStatus === "copying" && "Copying..."}
+                  {shareStatus === "success" && "Copied!"}
+                  {(shareStatus === "idle" || shareStatus === "error") &&
+                    "Share Split"}
+                </span>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

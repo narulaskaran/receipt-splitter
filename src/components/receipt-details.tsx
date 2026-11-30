@@ -1,6 +1,5 @@
 import { Edit, Calculator } from "lucide-react";
 import { useState } from "react";
-import Decimal from "decimal.js";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,15 +20,12 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { type Receipt } from "@/types";
-import { formatCurrency, validateReceiptInvariants, AmountValidationError } from "@/lib/receipt-utils";
-import { getSupportedCurrencies } from "@/lib/currency";
+import { formatCurrency, validateReceiptInvariants, AmountValidationError, expectedReceiptTotal } from "@/lib/receipt-utils";
+import { getCurrencyInfo, getSupportedCurrencies, isSupportedCurrency } from "@/lib/currency";
 import { ReceiptThumbnail } from "@/components/receipt-thumbnail";
 
-function computedReceiptTotal(receipt: Pick<Receipt, "subtotal" | "tax" | "tip">): number {
-  return new Decimal(receipt.subtotal || 0)
-    .add(new Decimal(receipt.tax || 0))
-    .add(new Decimal(receipt.tip || 0))
-    .toNumber();
+function computedReceiptTotal(receipt: Pick<Receipt, "subtotal" | "tax" | "fees" | "tip">): number {
+  return expectedReceiptTotal(receipt).toNumber();
 }
 
 interface ReceiptDetailsProps {
@@ -50,7 +46,7 @@ export function ReceiptDetails({
   const [isEditing, setIsEditing] = useState(false);
   const [editedReceipt, setEditedReceipt] = useState<Receipt>(receipt);
   // Whether the user explicitly set a total during this edit session.
-  // Until then, total auto-calculates from subtotal + tax + tip; once the
+  // Until then, total auto-calculates from subtotal + tax + fees + tip; once the
   // user types a total, it is respected so a genuine printed-total
   // mismatch can surface via the RECEIPT_TOTAL_MISMATCH guard on save.
   const [totalManuallyEdited, setTotalManuallyEdited] = useState(false);
@@ -65,7 +61,7 @@ export function ReceiptDetails({
   // Updates an amount field; recalculates the total unless the user has
   // explicitly edited it
   const updateAmount = (
-    field: "subtotal" | "tax" | "tip",
+    field: "subtotal" | "tax" | "fees" | "tip",
     value: number
   ) => {
     setEditedReceipt((prev) => {
@@ -91,6 +87,7 @@ export function ReceiptDetails({
     if (
       editedReceipt.subtotal < 0 ||
       editedReceipt.tax < 0 ||
+      (editedReceipt.fees != null && editedReceipt.fees < 0) ||
       (editedReceipt.tip !== null && editedReceipt.tip < 0) ||
       editedReceipt.total < 0
     ) {
@@ -109,7 +106,7 @@ export function ReceiptDetails({
     if (totalMismatchError) {
       toast.error(
         `Total ($${editedReceipt.total.toFixed(2)}) doesn't match ` +
-        `subtotal + tax + tip ($${totalMismatchError.expected?.toFixed(2)})`
+        `subtotal + tax + fees + tip ($${totalMismatchError.expected?.toFixed(2)})`
       );
       return;
     }
@@ -121,10 +118,10 @@ export function ReceiptDetails({
   };
 
   return (
-    <Card className="w-full">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="text-xl flex items-center gap-2">
-          <Calculator className="h-5 w-5" />
+    <Card className="w-full gap-4 border-0 bg-transparent py-1 shadow-none">
+      <CardHeader className="flex flex-row items-center justify-between px-1">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Calculator className="h-4 w-4 text-muted-foreground" />
           Receipt Details
         </CardTitle>
         <Button variant="outline" size="sm" onClick={openEditDialog}>
@@ -133,7 +130,7 @@ export function ReceiptDetails({
         </Button>
       </CardHeader>
 
-      <CardContent>
+      <CardContent className="px-1">
         <div className="flex flex-col sm:flex-row gap-4 sm:items-start">
           <ReceiptThumbnail
             variant="details"
@@ -161,6 +158,13 @@ export function ReceiptDetails({
               <p className="font-medium">{formatCurrency(receipt.tax, receipt.currency)}</p>
             </div>
 
+            {!!receipt.fees && (
+              <div>
+                <p className="text-sm text-muted-foreground">Fees</p>
+                <p className="font-medium">{formatCurrency(receipt.fees, receipt.currency)}</p>
+              </div>
+            )}
+
             <div>
               <p className="text-sm text-muted-foreground">Tip</p>
               <p className="font-medium">{formatCurrency(receipt.tip || 0, receipt.currency)}</p>
@@ -175,11 +179,10 @@ export function ReceiptDetails({
               <p className="text-sm text-muted-foreground">Currency</p>
               <p className="font-medium">
                 {(() => {
-                  const currencies = getSupportedCurrencies();
-                  const currency = currencies.find(c => c.code === (receipt.currency || 'USD'));
-                  return currency
-                    ? `${currency.code} - ${currency.name} (${currency.symbol})`
-                    : receipt.currency || 'USD';
+                  const code = receipt.currency || 'USD';
+                  if (!isSupportedCurrency(code)) return code;
+                  const currency = getCurrencyInfo(code);
+                  return `${currency.code} - ${currency.name} (${currency.symbol})`;
                 })()}
               </p>
             </div>
@@ -285,6 +288,21 @@ export function ReceiptDetails({
 
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
+                <Label htmlFor="fees">Fees</Label>
+                <Input
+                  id="fees"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={editedReceipt.fees ?? ""}
+                  onChange={(e) =>
+                    updateAmount("fees", parseFloat(e.target.value) || 0)
+                  }
+                  placeholder="Surcharges, service fees"
+                />
+              </div>
+
+              <div className="grid gap-2">
                 <Label htmlFor="tip">Tip</Label>
                 <Input
                   id="tip"
@@ -303,7 +321,9 @@ export function ReceiptDetails({
                   placeholder="Leave empty for $0 tip"
                 />
               </div>
+            </div>
 
+            <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="total">Total</Label>
                 <Input
@@ -321,7 +341,7 @@ export function ReceiptDetails({
                   }}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Auto-calculated from subtotal + tax + tip unless edited
+                  Auto-calculated from subtotal + tax + fees + tip unless edited
                   {totalManuallyEdited && (
                     <>
                       {" "}

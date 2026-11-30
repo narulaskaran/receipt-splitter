@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
-import { UploadCloud, Loader2 } from "lucide-react";
+import { UploadCloud, Loader2, WifiOff } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
+import { ReceiptLinkPaste } from "@/components/receipt-link-paste";
 import { toast } from "sonner";
 import { type Receipt } from "@/types";
 import {
@@ -11,6 +12,8 @@ import {
 } from "@/lib/constants";
 import imageCompression from "browser-image-compression";
 import { getSessionId } from "@/lib/session";
+import { useOnlineStatus } from "@/lib/use-online-status";
+import { normalizeReceiptUrl } from "@/lib/receipt-url";
 import { RECEIPT_IMAGE_STORAGE_KEY, safeRemoveItem } from "@/lib/storage";
 import { clearThumbnails } from "@/lib/receipt-thumbnails";
 import {
@@ -33,6 +36,10 @@ interface ReceiptUploaderProps {
   maxRemaining?: number;
   /** When true, show the compact "add another" dropzone instead of the empty-state prompt. */
   hasReceipts?: boolean;
+  /** Files delivered from outside the dropzone (the Web Share Target). Processed like a drop. */
+  incomingFiles?: File[];
+  /** Called as soon as `incomingFiles` is picked up, so the parent can clear it. */
+  onIncomingFilesHandled?: () => void;
 }
 
 const MAX_COMPRESSION_FILE_SIZE_MB = 50;
@@ -96,15 +103,25 @@ async function prepareReceiptFile(
   return file;
 }
 
-async function parseReceiptFile(file: File): Promise<Receipt> {
-  const formData = new FormData();
-  formData.append("file", file);
+async function postReceipt(formData: FormData): Promise<Receipt> {
   formData.append("sessionId", getSessionId());
 
-  const response = await fetch("/api/parse-receipt", {
-    method: "POST",
-    body: formData,
-  });
+  let response: Response;
+  try {
+    response = await fetch("/api/parse-receipt", {
+      method: "POST",
+      body: formData,
+    });
+  } catch (error) {
+    // fetch rejects with a TypeError when the request never reached the server
+    if (error instanceof TypeError) {
+      console.error("Receipt upload request failed:", error);
+      throw new Error(
+        "Couldn't reach the server. Check your connection and try again."
+      );
+    }
+    throw error;
+  }
 
   if (!response.ok) {
     if (response.status === 413) {
@@ -117,6 +134,34 @@ async function parseReceiptFile(file: File): Promise<Receipt> {
   }
 
   return response.json();
+}
+
+async function parseReceiptFile(file: File, original: File): Promise<Receipt> {
+  const formData = new FormData();
+  formData.append("file", file);
+  if (original.type.startsWith("image/")) {
+    try {
+      const { gps } = await import("exifr");
+      const coordinates = await gps(original);
+      if (coordinates) {
+        // Rounded to ~1 km here so precise coordinates never leave the browser
+        const round = (value: number) => Math.round(value * 100) / 100;
+        formData.append(
+          "photoLocation",
+          JSON.stringify({ latitude: round(coordinates.latitude), longitude: round(coordinates.longitude) })
+        );
+      }
+    } catch {
+      // Missing or unreadable metadata should not prevent an upload.
+    }
+  }
+  return postReceipt(formData);
+}
+
+function parseReceiptUrl(url: string): Promise<Receipt> {
+  const formData = new FormData();
+  formData.append("url", url);
+  return postReceipt(formData);
 }
 
 /**
@@ -142,12 +187,21 @@ export function ReceiptUploader({
   resetImageTrigger,
   maxRemaining = MAX_RECEIPTS_PER_SESSION,
   hasReceipts = false,
+  incomingFiles,
+  onIncomingFilesHandled,
 }: ReceiptUploaderProps) {
+  const isOnline = useOnlineStatus();
   const [isCompressing, setIsCompressing] = useState(false);
   const [parseProgress, setParseProgress] = useState<{
     current: number;
     total: number;
   } | null>(null);
+  // Pasted-link UI state lives here, not in ReceiptLinkPaste, because that
+  // component unmounts while a parse is in flight and a failed link should stay
+  // in the field for the user to fix.
+  const [linkFieldOpen, setLinkFieldOpen] = useState(false);
+  const [linkValue, setLinkValue] = useState("");
+  const [linkHost, setLinkHost] = useState<string | null>(null);
 
   // Reset persisted thumbnails when resetImageTrigger changes (not on initial mount).
   // NOTE: this component must NOT touch the legacy singular image key here.
@@ -198,7 +252,7 @@ export function ReceiptUploader({
             const prepared = await prepareReceiptFile(file, setIsCompressing);
             if (!prepared) continue;
 
-            const receipt = await parseReceiptFile(prepared);
+            const receipt = await parseReceiptFile(prepared, file);
             const acceptedId = onReceiptParsed(receipt);
             const accepted = acceptedId !== false && acceptedId !== undefined;
             if (!accepted) continue;
@@ -229,22 +283,123 @@ export function ReceiptUploader({
     [onReceiptParsed, setIsLoading, maxRemaining]
   );
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+  const processUrl = useCallback(
+    async (url: string) => {
+      if (maxRemaining <= 0) {
+        toast.error(
+          `This split already has ${MAX_RECEIPTS_PER_SESSION} receipts. Remove one to add another.`
+        );
+        return;
+      }
+
+      setLinkHost(new URL(url).hostname.replace(/^www\./, ""));
+      setIsLoading(true);
+      try {
+        const receipt = await parseReceiptUrl(url);
+        const acceptedId = onReceiptParsed(receipt);
+        if (acceptedId !== false && acceptedId !== undefined) {
+          setLinkValue("");
+          setLinkFieldOpen(false);
+        }
+      } catch (error) {
+        console.error("Receipt link error:", error);
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Failed to read that link. Please try again."
+        );
+        // Leave the link in the field so it can be fixed or retried
+        setLinkValue(url);
+        setLinkFieldOpen(true);
+      } finally {
+        setLinkHost(null);
+        setIsLoading(false);
+      }
+    },
+    [onReceiptParsed, setIsLoading, maxRemaining]
+  );
+
+  // Guard against re-processing the same files (React strict mode re-runs
+  // effects on mount).
+  const handledIncomingFiles = useRef<File[] | undefined>(undefined);
+  useEffect(() => {
+    if (!incomingFiles || incomingFiles.length === 0) return;
+    // Wait for any parse in flight instead of interleaving with it; the effect
+    // re-runs when the uploader goes idle.
+    if (isLoading || isCompressing) return;
+    if (handledIncomingFiles.current === incomingFiles) return;
+    handledIncomingFiles.current = incomingFiles;
+    onIncomingFilesHandled?.();
+    if (!isOnline) {
+      toast.error("You're offline. Reconnect, then share the receipt again.");
+      return;
+    }
+    void onDrop(incomingFiles);
+  }, [
+    incomingFiles,
+    onIncomingFilesHandled,
     onDrop,
+    isLoading,
+    isCompressing,
+    isOnline,
+  ]);
+
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+    onDrop,
+    // The compact row has its own buttons (Add file / Paste link); the row
+    // itself only accepts drops.
+    noClick: hasReceipts,
+    noKeyboard: hasReceipts,
     accept: {
       "image/*": [".jpeg", ".jpg", ".png", ".heif", ".heic", ".webp"],
       "application/pdf": [".pdf"],
     },
     multiple: true,
-    disabled: isLoading || isCompressing,
+    disabled: isLoading || isCompressing || !isOnline,
   });
 
   const isBusy = isLoading || isCompressing;
+  const isDisabled = isBusy || !isOnline;
+
+  // Pasting a link anywhere on the page (not into a text field) reads it
+  // straight away. Requires an explicit scheme so stray pasted text like
+  // "notes.txt" isn't mistaken for a link.
+  useEffect(() => {
+    if (isDisabled) return;
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable]")) return;
+      const text = event.clipboardData?.getData("text").trim() ?? "";
+      if (!/^https?:\/\//i.test(text)) return;
+      const url = normalizeReceiptUrl(text);
+      if (!url) return;
+      event.preventDefault();
+      void processUrl(url);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [isDisabled, processUrl]);
   const compact = hasReceipts;
-  const parsingLabel =
-    parseProgress && parseProgress.total > 1
+  const parsingLabel = linkHost
+    ? `Reading ${linkHost}...`
+    : parseProgress && parseProgress.total > 1
       ? `Parsing receipt ${parseProgress.current} of ${parseProgress.total}...`
       : "Parsing receipt...";
+
+  // Clicks on the link controls must not reach the dropzone and open the picker
+  const stopPropagation = (event: { stopPropagation: () => void }) =>
+    event.stopPropagation();
+  const linkPaste = (
+    <ReceiptLinkPaste
+      compact={compact}
+      open={linkFieldOpen}
+      onOpenChange={setLinkFieldOpen}
+      value={linkValue}
+      onValueChange={setLinkValue}
+      onSubmitUrl={(url) => void processUrl(url)}
+      onAddFile={open}
+    />
+  );
 
   return (
     <Card className={`w-full ${compact ? "py-3" : ""}`}>
@@ -255,9 +410,9 @@ export function ReceiptUploader({
             compact ? "px-4 py-3" : "p-8"
           } ${
             isDragActive ? "border-primary bg-primary/5" : "border-input"
-          } ${isBusy ? "opacity-60 cursor-not-allowed" : ""}`}
+          } ${isDisabled ? "opacity-60 cursor-not-allowed" : ""}`}
         >
-          <input {...getInputProps()} disabled={isBusy} />
+          <input {...getInputProps()} disabled={isDisabled} />
 
           {isCompressing ? (
             <div
@@ -302,11 +457,24 @@ export function ReceiptUploader({
                 {parsingLabel}
               </p>
             </div>
+          ) : !isOnline ? (
+            compact ? (
+              <div className="flex items-center justify-center gap-2">
+                <WifiOff className="h-5 w-5 shrink-0 text-muted-foreground" />
+                <p>You&apos;re offline. Reconnect to add another receipt.</p>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center">
+                <WifiOff className="h-12 w-12 mb-4 text-muted-foreground" />
+                <p className="mb-1 font-medium">You&apos;re offline</p>
+                <p className="text-sm text-muted-foreground">
+                  Reading a receipt needs a connection. Reconnect to upload one.
+                  Your split so far is saved on this device.
+                </p>
+              </div>
+            )
           ) : compact ? (
-            <div className="flex items-center justify-center gap-2">
-              <UploadCloud className="h-5 w-5 shrink-0 text-muted-foreground" />
-              <p>Click or drag to add another receipt</p>
-            </div>
+            <div onClick={stopPropagation}>{linkPaste}</div>
           ) : (
             <div className="flex flex-col items-center">
               <UploadCloud className="h-12 w-12 mb-4 text-muted-foreground" />
@@ -314,6 +482,19 @@ export function ReceiptUploader({
               <p className="text-sm text-muted-foreground">
                 Drag and drop or click to select one or more files
               </p>
+              <div
+                className="mt-4 flex w-full max-w-sm flex-col items-center gap-3"
+                onClick={stopPropagation}
+              >
+                {!linkFieldOpen && (
+                  <div className="flex w-full items-center gap-3 text-xs text-muted-foreground">
+                    <span className="h-px flex-1 bg-border" />
+                    or
+                    <span className="h-px flex-1 bg-border" />
+                  </div>
+                )}
+                {linkPaste}
+              </div>
             </div>
           )}
         </div>
