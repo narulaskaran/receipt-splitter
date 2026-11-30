@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { listReceiptFiles, deleteReceiptFiles } from '@/lib/uploadthing-storage';
 import { sendErrorNotification } from '@/lib/webhook-notifications';
 
+// A large backlog means many sequential list and delete calls
+export const maxDuration = 300;
+
 const RETENTION_DAYS = 90;
 const BATCH_SIZE = 100;
 
@@ -42,9 +45,8 @@ export async function GET(request: NextRequest) {
       cutoffDate: cutoffDate.toISOString(),
     });
 
-    // List all files
-    // Note: If you have more than 500 files, you may need to implement pagination
-    const files = await listReceiptFiles(500);
+    // List all files before deleting any (throws if the listing is incomplete)
+    const files = await listReceiptFiles();
 
     if (files.length === 0) {
       console.log('[Cleanup] No files found');

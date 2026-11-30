@@ -156,38 +156,71 @@ export async function deleteReceiptFiles(keys: string[]): Promise<boolean> {
   }
 }
 
-/**
- * List files from UploadThing storage.
- *
- * This can be used by a cron job to find and delete old files.
- * Note: Files are organized with customId format: receipts/{sessionId}/{timestamp}
- *
- * @param limit - Maximum number of files to return (default: 500)
- * @returns Array of file info objects
- */
-export async function listReceiptFiles(limit: number = 500): Promise<Array<{
+// 500 is the API's default page size.
+const LIST_PAGE_SIZE = 500;
+// Upper bound so a misbehaving API cannot keep the listing loop running forever.
+const MAX_LIST_PAGES = 1000;
+
+export interface StoredReceiptFile {
   key: string;
   customId: string | null;
   name: string;
   uploadedAt: Date;
-}>> {
-  try {
-    if (!process.env.UPLOADTHING_TOKEN) {
-      console.warn('[UploadThing] UPLOADTHING_TOKEN not configured');
-      return [];
-    }
+}
 
-    const response = await utapi.listFiles({ limit });
-
-    return response.files.map((file) => ({
-      key: file.key,
-      customId: file.customId,
-      name: file.name,
-      uploadedAt: new Date(file.uploadedAt),
-    }));
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-    console.error('[UploadThing] Error listing files:', errorMessage);
+/**
+ * List every file in the UploadThing app, following pagination to the end.
+ *
+ * The API only takes `limit` and `offset` and documents no ordering, so the
+ * results include all of the app's files and callers must not assume any order.
+ * Finish listing before deleting: deletions shift the offsets of later pages.
+ *
+ * Note: Files are organized with customId format: receipts/{sessionId}/{timestamp}
+ *
+ * @returns File info objects, one per key (empty if UploadThing is not configured)
+ * @throws If any page fails or pagination cannot be completed, so a partial
+ *         listing is never mistaken for the full one
+ */
+export async function listReceiptFiles(): Promise<StoredReceiptFile[]> {
+  if (!process.env.UPLOADTHING_TOKEN) {
+    console.warn('[UploadThing] UPLOADTHING_TOKEN not configured');
     return [];
   }
+
+  // Keyed because pages can overlap if files are added while we are listing
+  const filesByKey = new Map<string, StoredReceiptFile>();
+  let offset = 0;
+
+  for (let page = 1; page <= MAX_LIST_PAGES; page++) {
+    const where = `page ${page} (offset ${offset})`;
+    let response;
+    try {
+      response = await utapi.listFiles({ limit: LIST_PAGE_SIZE, offset });
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      throw new Error(`Listing files failed on ${where}: ${errorMessage}`, { cause: error });
+    }
+
+    const countBefore = filesByKey.size;
+    for (const file of response.files) {
+      filesByKey.set(file.key, {
+        key: file.key,
+        customId: file.customId,
+        name: file.name,
+        uploadedAt: new Date(file.uploadedAt),
+      });
+    }
+
+    if (!response.hasMore) {
+      return [...filesByKey.values()];
+    }
+    if (filesByKey.size === countBefore) {
+      throw new Error(`Listing files returned no new files on ${where} but reported more`);
+    }
+
+    // Advance by what was returned, so a short page does not skip files
+    offset += response.files.length;
+  }
+
+  throw new Error(`Listing files did not finish within ${MAX_LIST_PAGES} pages`);
 }
