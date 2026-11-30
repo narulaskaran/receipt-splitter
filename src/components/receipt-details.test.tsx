@@ -715,19 +715,22 @@ describe("ReceiptDetails", () => {
     });
 
     it("formats mismatch amounts in a currency just chosen in the dialog", () => {
+      const { save } = openDialogAndEdit(mockReceipt, { Total: "118" });
+
       // jsdom lacks scrollIntoView, which the Radix select calls when it opens
       const originalScrollIntoView = Element.prototype.scrollIntoView;
       Element.prototype.scrollIntoView = jest.fn();
-      const { save } = openDialogAndEdit(mockReceipt, { Total: "118" });
-
-      fireEvent.keyDown(screen.getByRole("combobox", { name: "Currency" }), {
-        key: "Enter",
-      });
-      fireEvent.keyDown(screen.getByRole("option", { name: /^EUR/ }), {
-        key: "Enter",
-      });
+      try {
+        fireEvent.keyDown(screen.getByRole("combobox", { name: "Currency" }), {
+          key: "Enter",
+        });
+        fireEvent.keyDown(screen.getByRole("option", { name: /^EUR/ }), {
+          key: "Enter",
+        });
+      } finally {
+        Element.prototype.scrollIntoView = originalScrollIntoView;
+      }
       save();
-      Element.prototype.scrollIntoView = originalScrollIntoView;
 
       expect(toast.error).toHaveBeenCalledWith(
         "Total (118,00\u00a0\u20ac) doesn't match subtotal + tax + fees + tip (125,00\u00a0\u20ac)"

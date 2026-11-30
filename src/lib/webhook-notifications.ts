@@ -4,6 +4,7 @@ import { getCurrencyInfo } from '@/lib/currency';
 /**
  * A monetary amount for webhook payloads, with the symbol and decimal places of
  * the receipt's currency (USD default). A missing amount shows as zero.
+ * Unlike formatCurrency, the symbol always leads and digits are not grouped.
  */
 function formatAmount(receipt: Receipt, amount: number | null | undefined): string {
   const { symbol, minorUnits } = getCurrencyInfo(receipt.currency || 'USD');
