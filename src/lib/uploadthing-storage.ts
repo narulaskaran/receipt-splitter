@@ -6,6 +6,9 @@ import { UTApi, UTFile } from 'uploadthing/server';
  */
 const utapi = new UTApi();
 
+/** Custom ID prefix of every uploaded receipt; cleanup only deletes these. */
+export const RECEIPT_ID_PREFIX = 'receipts/';
+
 /**
  * Result of a file upload attempt
  */
@@ -56,7 +59,7 @@ export async function uploadReceiptFile(
 
     // Custom ID includes session and timestamp for future cleanup queries
     // Format: receipts/{sessionId}/{timestamp}
-    const customId = `receipts/${sessionId}/${timestamp}`;
+    const customId = `${RECEIPT_ID_PREFIX}${sessionId}/${timestamp}`;
 
     console.log('[UploadThing] Uploading file...', {
       fileName: storedFileName,
@@ -174,6 +177,7 @@ export interface StoredReceiptFile {
  * The API only takes `limit` and `offset` and documents no ordering, so the
  * results include all of the app's files and callers must not assume any order.
  * Finish listing before deleting: deletions shift the offsets of later pages.
+ * Callers that delete must filter on RECEIPT_ID_PREFIX.
  *
  * Note: Files are organized with customId format: receipts/{sessionId}/{timestamp}
  *

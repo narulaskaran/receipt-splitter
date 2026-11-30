@@ -44,7 +44,7 @@ function makeFiles(
 ): StoredFile[] {
   return Array.from({ length: count }, (_, i) => ({
     key: `${prefix}-${i}`,
-    customId: null,
+    customId: `receipts/session/${prefix}-${i}`,
     name: `${prefix}-${i}.jpg`,
     uploadedAt: NOW - ageInDays * DAY_MS,
   }));
@@ -152,7 +152,7 @@ describe("GET /api/cron/cleanup-old-receipts", () => {
     cutoff.setDate(cutoff.getDate() - 90);
     const at = (key: string, uploadedAt: number): StoredFile => ({
       key,
-      customId: null,
+      customId: `receipts/session/${key}`,
       name: key,
       uploadedAt,
     });
@@ -178,6 +178,28 @@ describe("GET /api/cron/cleanup-old-receipts", () => {
         ...makeFiles(600, 120, "old").map((file) => file.key),
       ].sort()
     );
+  });
+
+  it("only deletes files carrying the receipt ID prefix", async () => {
+    const others = [null, "", "avatars/1", "receipts", "old-receipts/1"].map(
+      (customId, i): StoredFile => ({
+        key: `other-${i}`,
+        customId,
+        name: `other-${i}.jpg`,
+        uploadedAt: NOW - 120 * DAY_MS,
+      })
+    );
+    const store = useStore([
+      ...others,
+      ...makeFiles(500, 120, "old"),
+      ...others.map((file) => ({ ...file, key: `late-${file.key}` })),
+    ]);
+
+    const { body } = await runCleanup();
+
+    expect(body).toMatchObject({ checked: 510, deleted: 500 });
+    expect(store.remainingKeys()).toHaveLength(10);
+    expect(deletedKeys().every((key) => key.startsWith("old-"))).toBe(true);
   });
 
   it("does not skip files when a page is shorter than requested", async () => {

@@ -45,7 +45,7 @@ Location info captures city and country. It is pulled from the photo's GPS metad
 
 ### Automatic File Cleanup
 
-A daily Vercel Cron job (`/api/cron/cleanup-old-receipts`) deletes files on UploadThing that are older than 90 days.
+A daily Vercel Cron job (`/api/cron/cleanup-old-receipts`) deletes receipt files on UploadThing that are older than 90 days. Other files in the same UploadThing app are left alone.
 
 ## License
 
