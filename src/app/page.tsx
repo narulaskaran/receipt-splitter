@@ -414,6 +414,7 @@ export default function Home() {
         );
         return false;
       }
+      // Re-read stateRef in case anything else committed during the confirm.
       result = addParsedReceipt(stateRef.current, receipt, true);
     }
     commitState(result.next);
