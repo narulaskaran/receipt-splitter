@@ -643,9 +643,15 @@ export function calculateSessionPersonTotalsByCurrency(
   assignedItems: Map<string, ItemAssignments>
 ): SessionCurrencyTotals[] {
   const receiptGroups = new Map<string, StoredReceipt[]>();
+  // Blank codes are skipped by sessionCurrencies(); fold them into the first
+  // real session currency so they don't spawn a blank-titled Results card.
+  const fallbackCurrency = sessionCurrencies(receipts)[0] ?? "";
 
   for (const stored of receipts) {
-    const currency = normalizeCurrencyCode(stored.receipt.currency);
+    let currency = normalizeCurrencyCode(stored.receipt.currency);
+    if (currency === "") {
+      currency = fallbackCurrency;
+    }
     const group = receiptGroups.get(currency) ?? [];
     group.push(stored);
     receiptGroups.set(currency, group);

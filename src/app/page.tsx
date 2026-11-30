@@ -84,7 +84,7 @@ type ParseResult =
 
 function confirmCurrencyOverride(receiptCurrency: string, pinned: string): boolean {
   return window.confirm(
-    `This receipt is ${receiptCurrency} but this split is ${pinned} — keep anyway?`
+    `This receipt is ${receiptCurrency} but this split uses ${pinned} — keep anyway?`
   );
 }
 
@@ -92,9 +92,13 @@ function receiptMatchesSessionCurrencies(
   receipt: Receipt,
   receipts: ReceiptState["receipts"]
 ): boolean {
+  const code = normalizeCurrencyCode(receipt.currency);
+  // Blank/missing codes shouldn't prompt ("This receipt is  but…"); treat as
+  // matching so localStorage-restored empties join the session currency.
+  if (code === "") return true;
   const existing = sessionCurrencies(receipts);
   if (existing.length === 0) return true;
-  return existing.includes(normalizeCurrencyCode(receipt.currency));
+  return existing.includes(code);
 }
 
 /**

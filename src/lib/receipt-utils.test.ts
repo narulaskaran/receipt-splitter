@@ -1122,6 +1122,24 @@ describe("session-level receipt helpers", () => {
     expect(groups[1].people).toEqual([]);
   });
 
+  it("folds blank receipt currencies into the session currency group", () => {
+    const blankReceipt: StoredReceipt = {
+      id: "rec-blank",
+      receipt: { ...receiptB, currency: "  ", restaurant: "Blank Cafe" },
+    };
+    const groups = calculateSessionPersonTotalsByCurrency(
+      [storedA, blankReceipt],
+      mockPeople,
+      new Map([
+        ["rec-a", innerA],
+        ["rec-blank", innerB],
+      ])
+    );
+
+    expect(groups.map((group) => group.currency)).toEqual(["USD"]);
+    expect(groups[0].people[0].finalTotal).toBe(110);
+  });
+
   it("validateSessionAssignments is false when receipt B is incomplete", () => {
     const incompleteB = new Map<string, ItemAssignments>([
       ["rec-a", innerA],

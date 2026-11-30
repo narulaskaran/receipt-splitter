@@ -525,7 +525,7 @@ describe("Home Page", () => {
 
       await waitFor(() => {
         expect(window.confirm).toHaveBeenCalledWith(
-          "This receipt is EUR but this split is USD — keep anyway?"
+          "This receipt is EUR but this split uses USD — keep anyway?"
         );
         expect(screen.getAllByText("Paris Bistro").length).toBeGreaterThan(0);
       });
@@ -546,13 +546,28 @@ describe("Home Page", () => {
 
       await waitFor(() => {
         expect(window.confirm).toHaveBeenCalledWith(
-          "This receipt is EUR but this split is USD — keep anyway?"
+          "This receipt is EUR but this split uses USD — keep anyway?"
         );
         expect(toast.error).toHaveBeenCalledWith(
           "This receipt is EUR, but this split is in USD."
         );
       });
       expect(screen.queryByText("Paris Bistro")).not.toBeInTheDocument();
+    });
+
+    it("accepts a blank currency without prompting", async () => {
+      loadV2({ people: mockPeople });
+      render(<Home />);
+
+      await uploadParsedReceipt(
+        createMockReceipt({ restaurant: "Blank Cafe", currency: "  " })
+      );
+
+      await waitFor(() => {
+        expect(screen.getAllByText("Blank Cafe").length).toBeGreaterThan(0);
+      });
+      expect(window.confirm).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
     });
 
     it("does not re-prompt for a currency already accepted in the session", async () => {
@@ -738,7 +753,7 @@ describe("Home Page", () => {
 
       await waitFor(() => {
         expect(window.confirm).toHaveBeenCalledWith(
-          "This receipt is EUR but this split is USD — keep anyway?"
+          "This receipt is EUR but this split uses USD — keep anyway?"
         );
         expect(screen.getByText(/EUR - Euro/)).toBeInTheDocument();
       });

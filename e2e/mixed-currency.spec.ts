@@ -93,7 +93,7 @@ test.describe("mixed-currency session", () => {
     await preloadSession(page, usdOnlyState());
     page.once("dialog", async (dialog) => {
       expect(dialog.message()).toBe(
-        "This receipt is EUR but this split is USD — keep anyway?",
+        "This receipt is EUR but this split uses USD — keep anyway?",
       );
       await dialog.accept();
     });
@@ -119,7 +119,7 @@ test.describe("mixed-currency session", () => {
     await preloadSession(page, usdOnlyState());
     page.once("dialog", async (dialog) => {
       expect(dialog.message()).toBe(
-        "This receipt is EUR but this split is USD — keep anyway?",
+        "This receipt is EUR but this split uses USD — keep anyway?",
       );
       await dialog.dismiss();
     });
