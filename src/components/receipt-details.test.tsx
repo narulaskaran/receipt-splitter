@@ -691,6 +691,19 @@ describe("ReceiptDetails", () => {
       expect(mockOnReceiptUpdate).not.toHaveBeenCalled();
     });
 
+    it("formats the mismatch toast in the receipt's currency", () => {
+      const { save } = openDialogAndEdit({ ...mockReceipt, currency: "JPY" });
+      fireEvent.change(screen.getByLabelText("Total"), {
+        target: { value: "118" },
+      });
+
+      save();
+
+      expect(toast.error).toHaveBeenCalledWith(
+        "Total (￥118) doesn't match subtotal + tax + fees + tip (￥125)"
+      );
+    });
+
     it("saves normally when amounts are consistent", () => {
       mockOnReceiptUpdate.mockReturnValue(true);
 

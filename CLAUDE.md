@@ -338,7 +338,8 @@ Each receipt uses a **single currency**. Uploading or editing a receipt in a dif
 
 ### Currency in Components
 - **Receipt Details**: Shows "CODE - Name (Symbol)" format (e.g., "JPY - Japanese Yen (¥)")
-- **Results**: Mixed-currency sessions render a Results card per currency; people with no items in a currency are omitted from that card
+- **Results**: Mixed-currency sessions render a Results card per currency; people with no items in a currency are omitted from that card, its By receipt tables and its share text. A currency where nobody has items keeps its card with an empty-state line
+- **Totals on `state.people`**: Zeroed in mixed-currency sessions (`calculateSessionPersonTotals` never adds across currencies). Read amounts from `calculateSessionPersonTotalsByCurrency`
 - **Split Sharing**: Currency preserved in shareable URLs with proper minor unit conversion; share text and notes are scoped to that currency's receipts
 - **Format Currency**: All `formatCurrency()` calls accept optional `currencyCode` parameter
 

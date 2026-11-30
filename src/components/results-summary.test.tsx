@@ -767,7 +767,7 @@ describe("ResultsSummary", () => {
         const clipboardContent = (navigator.clipboard.writeText as jest.Mock).mock.calls.at(-1)?.[0];
         expect(clipboardContent).toContain("receipts=");
         const receipts = JSON.parse(new URL(clipboardContent).searchParams.get("receipts")!);
-          expect(receipts).toEqual([
+        expect(receipts).toEqual([
           { label: "Coffee Shop · 2024-01-01", amounts: [2500] },
           { label: "Lunch Place · 2024-01-01", amounts: [3500] },
         ]);
@@ -814,6 +814,58 @@ describe("ResultsSummary", () => {
           configurable: true,
         });
       }
+    });
+
+    it("treats an empty currencyGroups list as a single-currency split", () => {
+      render(
+        <ResultsSummary
+          people={[alice]}
+          receiptName="Coffee Shop"
+          receiptDate={null}
+          currencyGroups={[]}
+        />
+      );
+      fireEvent.change(screen.getByPlaceholderText("e.g. 555-123-4567"), {
+        target: { value: "5551234567" },
+      });
+
+      expect(screen.getByRole("button", { name: /share split/i })).toBeEnabled();
+      expect(screen.queryByText(/only for single-currency splits/)).not.toBeInTheDocument();
+    });
+
+    it("keeps a mixed-currency card, with no table, when nobody owes in that currency", () => {
+      render(
+        <ResultsSummary
+          people={[]}
+          receiptName="Paris Bistro"
+          receiptDate={null}
+          currencyCode="EUR"
+          currencyGroups={[
+            { currency: "USD", people: [alice] },
+            { currency: "EUR", people: [] },
+          ]}
+        />
+      );
+
+      expect(screen.getByText("Results Summary · EUR")).toBeInTheDocument();
+      expect(screen.getByText("No items are assigned in EUR yet.")).toBeInTheDocument();
+      expect(screen.getByText(/only for single-currency splits/)).toBeInTheDocument();
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /share/i })).not.toBeInTheDocument();
+    });
+
+    it("renders nothing for a single-currency split with no people", () => {
+      const { container } = render(
+        <ResultsSummary
+          people={[]}
+          receiptName="Coffee Shop"
+          receiptDate={null}
+          currencyCode="USD"
+          currencyGroups={[{ currency: "USD", people: [] }]}
+        />
+      );
+
+      expect(container).toBeEmptyDOMElement();
     });
   });
 });

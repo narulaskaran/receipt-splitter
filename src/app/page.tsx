@@ -99,7 +99,8 @@ function receiptMatchesSessionCurrencies(
 
 /**
  * Applies a change to receipts, assignments, or people and recomputes each
- * person's totals so they never go stale.
+ * person's totals so they never go stale. In a mixed-currency session those
+ * totals are zeroed; Results reads calculateSessionPersonTotalsByCurrency.
  */
 function withPersonTotals(
   prev: ReceiptState,
@@ -812,6 +813,7 @@ export default function Home() {
             const groupErrors = validationResult.errors.filter(
               (error) => error.currency === group.currency
             );
+            const groupPersonIds = new Set(group.people.map((person) => person.id));
             return (
               <ResultsSummary
                 key={group.currency}
@@ -823,9 +825,14 @@ export default function Home() {
                   isValid: groupErrors.length === 0,
                   errors: groupErrors,
                 }}
-                receiptBreakdown={receiptBreakdown.filter(
-                  (receipt) => receipt.currency === group.currency
-                )}
+                receiptBreakdown={receiptBreakdown
+                  .filter((receipt) => receipt.currency === group.currency)
+                  .map((receipt) => ({
+                    ...receipt,
+                    people: receipt.people.filter((person) =>
+                      groupPersonIds.has(person.id)
+                    ),
+                  }))}
                 currencyGroups={currencyTotals}
               />
             );

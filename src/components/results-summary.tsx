@@ -63,8 +63,8 @@ export function ResultsSummary({
   // Sort people by final total (highest first)
   const sortedPeople = [...people].sort((a, b) => b.finalTotal - a.finalTotal);
   const showBreakdown = (receiptBreakdown?.length ?? 0) > 1;
-  const isSingleCurrency = (currencyGroups?.length ?? 1) === 1;
-  const showDayTotalHeading = showBreakdown || !isSingleCurrency;
+  const isMixedCurrency = (currencyGroups?.length ?? 0) > 1;
+  const showDayTotalHeading = showBreakdown || isMixedCurrency;
   const showFees = people.some((person) => !!person.fees);
 
   // Create a shareable text summary matching on-screen order:
@@ -72,7 +72,7 @@ export function ResultsSummary({
   const createShareText = (): string => {
     let text = "";
 
-    if (!isSingleCurrency && currencyCode) {
+    if (isMixedCurrency && currencyCode) {
       text += `Currency: ${currencyCode}\n`;
     }
 
@@ -225,23 +225,43 @@ export function ResultsSummary({
     people.length > 0 &&
     people.every((person) => person.finalTotal > 0) &&
     phoneNumber.replace(/\D/g, "").length >= 10 &&
-    isSingleCurrency &&
+    !isMixedCurrency &&
     (!validationResult || validationResult.isValid);
 
+  const title =
+    isMixedCurrency && currencyCode
+      ? `Results Summary · ${currencyCode}`
+      : "Results Summary";
+  const venmoNotice = isMixedCurrency ? (
+    <p className="px-6 text-sm text-muted-foreground">
+      Venmo sharing is available only for single-currency splits.
+    </p>
+  ) : null;
+
   if (people.length === 0) {
-    return null;
+    // A currency in a mixed session can have receipts nobody owes anything on
+    // (e.g. no items); keep its card so the currency doesn't silently vanish.
+    if (!isMixedCurrency) return null;
+    return (
+      <Card className="w-full">
+        <CardHeader>
+          <CardTitle className="text-xl sm:text-2xl">{title}</CardTitle>
+        </CardHeader>
+        {venmoNotice}
+        <CardContent className="p-6">
+          <p className="text-sm text-muted-foreground">
+            No items are assigned in {currencyCode} yet.
+          </p>
+        </CardContent>
+      </Card>
+    );
   }
 
   return (
     <div className="w-full flex flex-col gap-4">
       <Card className="w-full">
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <CardTitle className="text-xl sm:text-2xl">
-            Results Summary
-            {currencyGroups && currencyGroups.length > 1 && currencyCode
-              ? ` · ${currencyCode}`
-              : ""}
-          </CardTitle>
+          <CardTitle className="text-xl sm:text-2xl">{title}</CardTitle>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
             <Button
               variant="outline"
@@ -253,11 +273,7 @@ export function ResultsSummary({
             </Button>
           </div>
         </CardHeader>
-        {!isSingleCurrency ? (
-          <p className="px-6 text-sm text-muted-foreground">
-            Venmo sharing is available only for single-currency splits.
-          </p>
-        ) : null}
+        {venmoNotice}
         <CardContent className="p-6">
           <div className="flex flex-col gap-6">
           <div
@@ -266,7 +282,7 @@ export function ResultsSummary({
           >
             {showDayTotalHeading ? (
               <h2 className="font-semibold text-base sm:text-lg">
-                Day total{!isSingleCurrency && currencyCode ? ` · ${currencyCode}` : ""}
+                Day total{isMixedCurrency && currencyCode ? ` · ${currencyCode}` : ""}
               </h2>
             ) : null}
 
@@ -395,7 +411,7 @@ export function ResultsSummary({
         </CardContent>
       </Card>
 
-      {isSingleCurrency ? (
+      {isMixedCurrency ? null : (
         <Card className="w-full">
           <CardContent className="flex flex-col gap-3">
             <label
@@ -438,7 +454,7 @@ export function ResultsSummary({
             </div>
           </CardContent>
         </Card>
-      ) : null}
+      )}
     </div>
   );
 }

@@ -571,26 +571,12 @@ export function receiptsInCurrency(
 }
 
 /**
- * True when the session has no currency yet, or the receipt's currency
- * matches (case-insensitive, trimmed).
- */
-export function validateReceiptCurrency(
-  receipt: Receipt,
-  currency: string | undefined
-): boolean {
-  if (currency === undefined || currency.trim() === "") {
-    return true;
-  }
-  return normalizeCurrencyCode(receipt.currency) === normalizeCurrencyCode(currency);
-}
-
-/**
  * Aggregates per-receipt person totals across a session.
  * Always delegates tax/tip math to calculatePersonTotals.
  *
- * Amounts are summed in receipt units with no FX conversion. The result is
- * only meaningful when every receipt shares one currency; mixed sessions
- * should display calculateSessionPersonTotalsByCurrency instead.
+ * Amounts in different currencies are never added together: when the receipts
+ * mix currencies, everyone comes back with no items and zero totals. Use
+ * calculateSessionPersonTotalsByCurrency for real amounts in that case.
  */
 export function calculateSessionPersonTotals(
   receipts: StoredReceipt[],
@@ -609,7 +595,9 @@ export function calculateSessionPersonTotals(
 
   const indexById = new Map(people.map((person, index) => [person.id, index]));
 
-  for (const stored of receipts) {
+  const summable = sessionCurrencies(receipts).length > 1 ? [] : receipts;
+
+  for (const stored of summable) {
     const inner = assignedItems.get(stored.id) ?? new Map();
     const perReceipt = calculatePersonTotals(
       stored.receipt,

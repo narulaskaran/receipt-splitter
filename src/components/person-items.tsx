@@ -77,6 +77,7 @@ export function PersonItems({ people, currencyCode, currencyGroups }: PersonItem
   const displayGroups = currencyGroups?.length
     ? currencyGroups
     : [{ currency: currencyCode ?? "USD", people }];
+  const isMixedCurrency = displayGroups.length > 1;
 
   return (
     <Card className="w-full">
@@ -86,9 +87,9 @@ export function PersonItems({ people, currencyCode, currencyGroups }: PersonItem
       
       <CardContent>
         <div className="flex flex-col gap-6">
-          {displayGroups.map((currencyGroup) => (
+          {displayGroups.filter((group) => group.people.length > 0).map((currencyGroup) => (
             <section key={currencyGroup.currency} className="flex flex-col gap-4">
-              {displayGroups.length > 1 ? (
+              {isMixedCurrency ? (
                 <h2 className="font-semibold">{currencyGroup.currency}</h2>
               ) : null}
               {currencyGroup.people.map((person) => {
@@ -98,7 +99,7 @@ export function PersonItems({ people, currencyCode, currencyGroups }: PersonItem
                 const groups = grouped ? groupItemsByReceipt(person.items) : [];
 
                 return (
-                  <div key={`${currencyGroup.currency}-${person.id}`} className="border rounded-md">
+                  <div key={personKey} className="border rounded-md">
                     <div
                       className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-muted"
                       onClick={() => toggleExpand(personKey)}

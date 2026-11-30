@@ -104,4 +104,33 @@ describe("PersonItems", () => {
     expect(screen.getByText("Alice")).toBeInTheDocument();
     expect(screen.getByText("Bob")).toBeInTheDocument();
   });
+
+  it("shows each currency group's fees in that currency and skips empty groups", () => {
+    const item = {
+      itemId: 0,
+      itemName: "Croissant",
+      originalPrice: 10,
+      quantity: 1,
+      sharePercentage: 100,
+      amount: 10,
+    };
+    const aliceEur = personWithItems([item], { fees: 1.5, finalTotal: 14.5 });
+
+    render(
+      <PersonItems
+        people={mockPeople}
+        currencyCode="USD"
+        currencyGroups={[
+          { currency: "USD", people: [] },
+          { currency: "EUR", people: [aliceEur] },
+        ]}
+      />
+    );
+    fireEvent.click(screen.getByText("Alice"));
+
+    expect(screen.getByRole("row", { name: /Fees/ })).toHaveTextContent("1,50 €");
+    expect(screen.getByRole("heading", { name: "EUR" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "USD" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument();
+  });
 });
