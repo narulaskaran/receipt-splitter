@@ -54,6 +54,9 @@ if (typeof window !== "undefined") {
 
     // Mock window.alert
     window.alert = jest.fn();
+    // Default false so unmocked mismatch flows reject safely; override per test
+    // when exercising the currency-override confirm path.
+    window.confirm = jest.fn(() => false);
 
     // =============================================================================
     // Navigator API Mocks

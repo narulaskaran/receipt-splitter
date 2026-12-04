@@ -9,8 +9,10 @@ import {
   remapAssignmentsAfterDelete,
   distributeEqualShares,
   sessionCurrency,
-  validateReceiptCurrency,
+  receiptsInCurrency,
+  sessionCurrencies,
   calculateSessionPersonTotals,
+  calculateSessionPersonTotalsByCurrency,
   calculatePerReceiptPersonTotals,
   sessionShareNote,
   sessionShareDate,
@@ -784,6 +786,7 @@ describe("validateReceiptInvariants", () => {
           type: AmountValidationError.RECEIPT_TOTAL_MISMATCH,
           expected: 125,
           actual: 124.98,
+          currency: "USD",
         })
       );
     });
@@ -949,15 +952,29 @@ describe("session-level receipt helpers", () => {
   it("sessionCurrency returns the first receipt's currency", () => {
     expect(sessionCurrency([storedA, storedB])).toBe("USD");
     expect(sessionCurrency([])).toBeUndefined();
+    expect(
+      sessionCurrency([
+        { id: "rec-lower", receipt: { ...receiptA, currency: " usd " } },
+      ])
+    ).toBe("USD");
   });
 
-  it("validateReceiptCurrency rejects EUR vs USD and accepts a match", () => {
-    const eurReceipt: Receipt = { ...receiptA, currency: "EUR" };
-    expect(validateReceiptCurrency(eurReceipt, "USD")).toBe(false);
-    expect(validateReceiptCurrency(receiptA, "USD")).toBe(true);
-    expect(validateReceiptCurrency(receiptA, " usd ")).toBe(true);
-    expect(validateReceiptCurrency(receiptA, "usd")).toBe(true);
-    expect(validateReceiptCurrency(receiptA, undefined)).toBe(true);
+  it("sessionCurrencies returns distinct codes in first-seen order", () => {
+    const euroStored: StoredReceipt = {
+      id: "rec-eur",
+      receipt: { ...receiptB, currency: "eur" },
+    };
+    expect(sessionCurrencies([storedA, storedB, euroStored])).toEqual(["USD", "EUR"]);
+    expect(sessionCurrencies([])).toEqual([]);
+  });
+
+  it("receiptsInCurrency filters to a normalized currency code", () => {
+    const euroStored: StoredReceipt = {
+      id: "rec-eur",
+      receipt: { ...receiptB, currency: "eur", restaurant: "Cafe EUR" },
+    };
+    expect(receiptsInCurrency([storedA, euroStored], "EUR")).toEqual([euroStored]);
+    expect(receiptsInCurrency([storedA, euroStored], "usd")).toEqual([storedA]);
   });
 
   it("calculateSessionPersonTotals sums Alice's per-receipt totals", () => {
@@ -981,6 +998,170 @@ describe("session-level receipt helpers", () => {
     // Bob has no assignments across either receipt
     expect(session[1].finalTotal).toBe(0);
     expect(session[1].items).toHaveLength(0);
+  });
+
+  it("groups session totals by currency without combining amounts", () => {
+    const euroReceipt: StoredReceipt = {
+      id: "rec-eur",
+      receipt: { ...receiptB, currency: "EUR", restaurant: "Cafe EUR" },
+    };
+    const groups = calculateSessionPersonTotalsByCurrency(
+      [storedA, euroReceipt],
+      mockPeople,
+      new Map([
+        ["rec-a", innerA],
+        ["rec-eur", innerB],
+      ])
+    );
+
+    expect(groups.map((group) => group.currency)).toEqual(["USD", "EUR"]);
+    expect(groups).toHaveLength(2);
+    expect(groups[0].people.map((person) => person.name)).toEqual(["Alice"]);
+    expect(groups[1].people.map((person) => person.name)).toEqual(["Alice"]);
+    expect(groups[0].people[0].finalTotal).toBe(60);
+    expect(groups[1].people[0].finalTotal).toBe(50);
+    expect(groups[0].people[0].finalTotal + groups[1].people[0].finalTotal).toBe(110);
+  });
+
+  it("omits people with no items from mixed-currency groups", () => {
+    const euroReceipt: StoredReceipt = {
+      id: "rec-eur",
+      receipt: { ...receiptB, currency: "EUR", restaurant: "Cafe EUR" },
+    };
+    const bobUsd: ItemAssignments = new Map([
+      [0, [{ personId: "b", sharePercentage: 100 }]],
+    ]);
+    const groups = calculateSessionPersonTotalsByCurrency(
+      [storedA, euroReceipt],
+      mockPeople,
+      new Map([
+        ["rec-a", bobUsd],
+        ["rec-eur", innerA],
+      ])
+    );
+
+    expect(groups[0].people.map((person) => person.name)).toEqual(["Bob"]);
+    expect(groups[1].people.map((person) => person.name)).toEqual(["Alice"]);
+  });
+
+  it("keeps zero-total people in a single-currency session", () => {
+    const groups = calculateSessionPersonTotalsByCurrency(
+      [storedA, storedB],
+      mockPeople,
+      bothAssigned
+    );
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].people.map((person) => person.name)).toEqual(["Alice", "Bob"]);
+    expect(groups[0].people[1].finalTotal).toBe(0);
+    expect(groups[0].people[1].items).toHaveLength(0);
+  });
+
+  it("calculateSessionPersonTotals never adds amounts across currencies", () => {
+    const euroReceipt: StoredReceipt = {
+      id: "rec-eur",
+      receipt: { ...receiptB, currency: "EUR", fees: 2, total: 52 },
+    };
+    const staleAlice = { ...mockPeople[0], finalTotal: 999, fees: 9 };
+    const session = calculateSessionPersonTotals(
+      [storedA, euroReceipt],
+      [staleAlice, mockPeople[1]],
+      new Map([
+        ["rec-a", innerA],
+        ["rec-eur", innerB],
+      ])
+    );
+
+    expect(session.map((person) => person.name)).toEqual(["Alice", "Bob"]);
+    for (const person of session) {
+      expect(person).toMatchObject({
+        items: [],
+        totalBeforeTax: 0,
+        tax: 0,
+        tip: 0,
+        fees: 0,
+        finalTotal: 0,
+      });
+    }
+  });
+
+  it("keeps fees inside their own currency's totals", () => {
+    const euroReceipt: StoredReceipt = {
+      id: "rec-eur",
+      receipt: { ...receiptB, currency: "EUR", fees: 2, total: 52 },
+    };
+    const usdWithFees: StoredReceipt = {
+      id: "rec-a",
+      receipt: { ...receiptA, fees: 3, total: 63 },
+    };
+    const groups = calculateSessionPersonTotalsByCurrency(
+      [usdWithFees, euroReceipt],
+      mockPeople,
+      new Map([
+        ["rec-a", innerA],
+        ["rec-eur", innerB],
+      ])
+    );
+
+    expect(groups[0].people[0]).toMatchObject({ fees: 3, finalTotal: 63 });
+    expect(groups[1].people[0]).toMatchObject({ fees: 2, finalTotal: 52 });
+  });
+
+  it("keeps a currency group with nobody assigned when its receipt has no items", () => {
+    const emptyEuro: StoredReceipt = {
+      id: "rec-eur",
+      receipt: { ...receiptB, currency: "EUR", items: [] },
+    };
+    const groups = calculateSessionPersonTotalsByCurrency(
+      [storedA, emptyEuro],
+      mockPeople,
+      new Map([["rec-a", innerA]])
+    );
+
+    expect(groups.map((group) => group.currency)).toEqual(["USD", "EUR"]);
+    expect(groups[1].people).toEqual([]);
+  });
+
+  it("folds blank receipt currencies into the session currency group", () => {
+    const blankReceipt: StoredReceipt = {
+      id: "rec-blank",
+      receipt: { ...receiptB, currency: "  ", restaurant: "Blank Cafe" },
+    };
+    const groups = calculateSessionPersonTotalsByCurrency(
+      [storedA, blankReceipt],
+      mockPeople,
+      new Map([
+        ["rec-a", innerA],
+        ["rec-blank", innerB],
+      ])
+    );
+
+    expect(groups.map((group) => group.currency)).toEqual(["USD"]);
+    expect(groups[0].people[0].finalTotal).toBe(110);
+    expect(receiptsInCurrency([storedA, blankReceipt], "USD")).toEqual([
+      storedA,
+      blankReceipt,
+    ]);
+  });
+
+  it("tags blank-receipt invariant errors with the session currency", () => {
+    const blankBad: StoredReceipt = {
+      id: "rec-blank",
+      receipt: {
+        ...receiptB,
+        currency: "  ",
+        restaurant: "Blank Cafe",
+        subtotal: -40,
+        total: 10,
+      },
+    };
+    const result = validateSessionInvariants(
+      [storedA, blankBad],
+      bothAssigned,
+      mockPeople
+    );
+    expect(result.isValid).toBe(false);
+    expect(result.errors.every((error) => error.currency === "USD")).toBe(true);
   });
 
   it("validateSessionAssignments is false when receipt B is incomplete", () => {
@@ -1087,7 +1268,7 @@ describe("session-level receipt helpers", () => {
 
     const badB: StoredReceipt = {
       id: "rec-b",
-      receipt: { ...receiptB, subtotal: -40, total: 10 },
+      receipt: { ...receiptB, currency: "EUR", subtotal: -40, total: 10 },
     };
     const result = validateSessionInvariants(
       [storedA, badB],
@@ -1097,5 +1278,25 @@ describe("session-level receipt helpers", () => {
     expect(result.isValid).toBe(false);
     expect(result.errors.length).toBeGreaterThan(0);
     expect(result.errors.some((e) => e.type === AmountValidationError.NEGATIVE_AMOUNT)).toBe(true);
+    expect(result.errors.some((e) => e.currency === "EUR")).toBe(true);
+    expect(result.errors.every((e) => e.currency === "EUR")).toBe(true);
+  });
+
+  it("tags mixed-session invariant errors with each receipt's own currency", () => {
+    const badUsd: StoredReceipt = {
+      id: "rec-a",
+      receipt: { ...receiptA, subtotal: -50, total: 10 },
+    };
+    const badEur: StoredReceipt = {
+      id: "rec-b",
+      receipt: { ...receiptB, currency: "EUR", subtotal: -40, total: 10 },
+    };
+    const result = validateSessionInvariants(
+      [badUsd, badEur],
+      bothAssigned,
+      mockPeople
+    );
+    expect(result.errors.some((e) => e.currency === "USD")).toBe(true);
+    expect(result.errors.some((e) => e.currency === "EUR")).toBe(true);
   });
 });
