@@ -617,6 +617,107 @@ describe('webhook-notifications', () => {
       const bodyString = JSON.stringify(getPayload());
       expect(bodyString).toContain('$25.00');
     });
+
+    const send = (receipt: Receipt) =>
+      sendReceiptParsedNotification(
+        receipt,
+        null,
+        'test-session-id',
+        'receipt.jpg',
+        'image/jpeg',
+        null
+      );
+
+    /** The amount, breakdown and item text of a Slack payload, in order. */
+    const slackAmounts = () => {
+      const { blocks } = getPayload();
+      return [
+        blocks[1].fields[2].text,
+        ...blocks[2].fields.map((field: { text: string }) => field.text),
+        blocks[3].text.text,
+      ];
+    };
+
+    it.each([
+      ['JPY', '\uffe5'],
+      ['KRW', '\u20a9'],
+    ])('shows %s Slack amounts without decimals', async (currency, symbol) => {
+      await send({
+        ...mockReceipt,
+        currency,
+        subtotal: 1200,
+        tax: 120,
+        fees: 50,
+        tip: 180,
+        total: 1550,
+        items: [
+          { name: 'Ramen', price: 500, quantity: 2 },
+          { name: 'Gyoza', price: 200, quantity: 1 },
+        ],
+      });
+
+      expect(slackAmounts()).toEqual([
+        `*Total:*\n${symbol}1550`,
+        `*Subtotal:*\n${symbol}1200`,
+        `*Tax:*\n${symbol}120`,
+        `*Fees:*\n${symbol}50`,
+        `*Tip:*\n${symbol}180`,
+        `*Items (2):*\n• Ramen - ${symbol}500 (x2)\n• Gyoza - ${symbol}200`,
+      ]);
+    });
+
+    it('shows a missing zero-decimal amount as 0 without decimals', async () => {
+      await send({ ...mockReceipt, currency: 'JPY', tip: null });
+
+      expect(slackAmounts()).toContain('*Tip:*\n\uffe50');
+    });
+
+    it.each([
+      ['USD', '$'],
+      ['EUR', '\u20ac'],
+    ])('keeps two decimals and no digit grouping for %s', async (currency, symbol) => {
+      await send({
+        ...mockReceipt,
+        currency,
+        subtotal: 1200,
+        tax: 120.5,
+        fees: 0.75,
+        tip: null,
+        total: 1321.25,
+        items: [{ name: 'Banquet', price: 600, quantity: 2 }],
+      });
+
+      expect(slackAmounts()).toEqual([
+        `*Total:*\n${symbol}1321.25`,
+        `*Subtotal:*\n${symbol}1200.00`,
+        `*Tax:*\n${symbol}120.50`,
+        `*Fees:*\n${symbol}0.75`,
+        `*Tip:*\n${symbol}0.00`,
+        `*Items (1):*\n• Banquet - ${symbol}600.00 (x2)`,
+      ]);
+    });
+
+    it('sends raw numbers in the JSON payload for zero-decimal currencies', async () => {
+      process.env.WEBHOOK_TYPE = 'json';
+
+      await send({
+        ...mockReceipt,
+        currency: 'JPY',
+        subtotal: 1200,
+        tax: 120,
+        tip: 180,
+        total: 1500,
+        items: [{ name: 'Ramen', price: 600, quantity: 2 }],
+      });
+
+      expect(getPayload().receipt).toMatchObject({
+        subtotal: 1200,
+        tax: 120,
+        tip: 180,
+        total: 1500,
+        items: [{ name: 'Ramen', price: 600, quantity: 2 }],
+      });
+    });
   });
 
   describe('sendErrorNotification', () => {
