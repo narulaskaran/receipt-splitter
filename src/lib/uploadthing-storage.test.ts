@@ -267,9 +267,9 @@ describe('uploadthing-storage', () => {
         },
       ];
 
-      getMocks().listFiles.mockResolvedValue({ files: mockFiles });
+      getMocks().listFiles.mockResolvedValue({ files: mockFiles, hasMore: false });
 
-      const result = await listReceiptFiles(100);
+      const result = await listReceiptFiles();
 
       expect(result).toHaveLength(2);
       expect(result[0]).toEqual({
@@ -279,27 +279,40 @@ describe('uploadthing-storage', () => {
         uploadedAt: expect.any(Date),
       });
       expect(result[1].key).toBe('key2');
-      expect(getMocks().listFiles).toHaveBeenCalledWith({ limit: 100 });
+      expect(getMocks().listFiles).toHaveBeenCalledTimes(1);
+      expect(getMocks().listFiles).toHaveBeenCalledWith({ limit: 500, offset: 0 });
     });
 
-    it('uses default limit of 500', async () => {
+    it('follows pagination until there are no more files', async () => {
       process.env.UPLOADTHING_TOKEN = 'test-token';
 
-      getMocks().listFiles.mockResolvedValue({ files: [] });
+      const file = (key: string) => ({
+        key,
+        customId: null,
+        name: `${key}.jpg`,
+        uploadedAt: 1704931200000,
+      });
+      getMocks()
+        .listFiles.mockResolvedValueOnce({ files: [file('a'), file('b')], hasMore: true })
+        .mockResolvedValueOnce({ files: [file('c')], hasMore: false });
 
-      await listReceiptFiles();
+      const result = await listReceiptFiles();
 
-      expect(getMocks().listFiles).toHaveBeenCalledWith({ limit: 500 });
+      expect(result.map((f) => f.key)).toEqual(['a', 'b', 'c']);
+      expect(getMocks().listFiles.mock.calls).toEqual([
+        [{ limit: 500, offset: 0 }],
+        [{ limit: 500, offset: 2 }],
+      ]);
     });
 
-    it('returns empty array when listing fails', async () => {
+    it('throws when listing fails', async () => {
       process.env.UPLOADTHING_TOKEN = 'test-token';
 
       getMocks().listFiles.mockRejectedValue(new Error('API error'));
 
-      const result = await listReceiptFiles();
-
-      expect(result).toEqual([]);
+      await expect(listReceiptFiles()).rejects.toThrow(
+        'Listing files failed on page 1 (offset 0): API error'
+      );
     });
   });
 });
