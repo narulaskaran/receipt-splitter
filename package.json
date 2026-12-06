@@ -48,9 +48,9 @@
   "devDependencies": {
     "@babel/core": "^8.1.4",
     "@babel/preset-env": "^8.1.4",
-    "@babel/preset-react": "^8.0.1",
-    "@babel/preset-typescript": "^8.0.7",
-    "@playwright/test": "^1.65.1",
+    "@babel/preset-react": "^8.1.5",
+    "@babel/preset-typescript": "^8.1.5",
+    "@playwright/test": "^1.65.2",
     "@serwist/turbopack": "^9.5.13",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^8.0.0",
