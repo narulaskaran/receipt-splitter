@@ -2,11 +2,13 @@ import { type Receipt, type GeolocationData } from '@/types';
 import { getCurrencyInfo } from '@/lib/currency';
 
 /**
- * Currency symbol for a receipt's currency (USD default), used to format
- * monetary amounts in webhook payloads.
+ * A monetary amount for webhook payloads, with the symbol and decimal places of
+ * the receipt's currency (USD default). A missing amount shows as zero.
+ * Unlike formatCurrency, the symbol always leads and digits are not grouped.
  */
-function currencySymbol(receipt: Receipt): string {
-  return getCurrencyInfo(receipt.currency || 'USD').symbol;
+function formatAmount(receipt: Receipt, amount: number | null | undefined): string {
+  const { symbol, minorUnits } = getCurrencyInfo(receipt.currency || 'USD');
+  return `${symbol}${(amount ?? 0).toFixed(minorUnits)}`;
 }
 
 /** File types Slack's image block can inline; anything else is linked. */
@@ -131,7 +133,7 @@ class SlackFormatter implements WebhookPayloadFormatter {
           },
           {
             type: 'mrkdwn',
-            text: `*Total:*\n${currencySymbol(receipt)}${receipt.total?.toFixed(2) || '0.00'}`,
+            text: `*Total:*\n${formatAmount(receipt, receipt.total)}`,
           },
           {
             type: 'mrkdwn',
@@ -147,21 +149,21 @@ class SlackFormatter implements WebhookPayloadFormatter {
       fields: [
         {
           type: 'mrkdwn',
-          text: `*Subtotal:*\n${currencySymbol(receipt)}${receipt.subtotal?.toFixed(2) || '0.00'}`,
+          text: `*Subtotal:*\n${formatAmount(receipt, receipt.subtotal)}`,
         },
         {
           type: 'mrkdwn',
-          text: `*Tax:*\n${currencySymbol(receipt)}${receipt.tax?.toFixed(2) || '0.00'}`,
+          text: `*Tax:*\n${formatAmount(receipt, receipt.tax)}`,
         },
         ...(receipt.fees
           ? [{
               type: 'mrkdwn',
-              text: `*Fees:*\n${currencySymbol(receipt)}${receipt.fees.toFixed(2)}`,
+              text: `*Fees:*\n${formatAmount(receipt, receipt.fees)}`,
             }]
           : []),
         {
           type: 'mrkdwn',
-          text: `*Tip:*\n${currencySymbol(receipt)}${receipt.tip?.toFixed(2) || '0.00'}`,
+          text: `*Tip:*\n${formatAmount(receipt, receipt.tip)}`,
         },
       ],
     });
@@ -185,7 +187,7 @@ class SlackFormatter implements WebhookPayloadFormatter {
     const itemsText = receipt.items
       .map(
         (item) =>
-          `• ${item.name} - ${currencySymbol(receipt)}${item.price.toFixed(2)}${item.quantity > 1 ? ` (x${item.quantity})` : ''}`
+          `• ${item.name} - ${formatAmount(receipt, item.price)}${item.quantity > 1 ? ` (x${item.quantity})` : ''}`
       )
       .join('\n');
 

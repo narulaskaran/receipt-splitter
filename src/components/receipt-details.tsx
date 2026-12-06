@@ -104,9 +104,11 @@ export function ReceiptDetails({
     );
 
     if (totalMismatchError) {
+      const format = (amount: number) =>
+        formatCurrency(amount, editedReceipt.currency);
       toast.error(
-        `Total ($${editedReceipt.total.toFixed(2)}) doesn't match ` +
-        `subtotal + tax + fees + tip ($${totalMismatchError.expected?.toFixed(2)})`
+        `Total (${format(editedReceipt.total)}) doesn't match ` +
+        `subtotal + tax + fees + tip (${format(computedReceiptTotal(editedReceipt))})`
       );
       return;
     }
