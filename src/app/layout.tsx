@@ -26,7 +26,7 @@ export const metadata: Metadata = {
   // /split overrides all of this per split.
   openGraph: {
     title: "Receipt Splitter",
-    description: "Snap the receipt. Everyone pays their share.",
+    description: "Snap the receipt. Split instantly.",
     siteName: "Receipt Splitter",
     type: "website",
   },
