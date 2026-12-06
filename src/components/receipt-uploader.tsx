@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useDropzone } from "react-dropzone";
+import { useDropzone, type DropEvent } from "react-dropzone";
+import { DEFAULT_MIME_TYPES, fromEvent } from "file-selector";
 import { UploadCloud, Loader2, WifiOff } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ReceiptLinkPaste } from "@/components/receipt-link-paste";
@@ -40,6 +41,18 @@ interface ReceiptUploaderProps {
   incomingFiles?: File[];
   /** Called as soon as `incomingFiles` is picked up, so the parent can clear it. */
   onIncomingFilesHandled?: () => void;
+}
+
+// file-selector's default extension table omits HEIC/HEIF, and browsers often
+// leave those files typeless, which prepareReceiptFile would then reject.
+const RECEIPT_MIME_TYPES = new Map([
+  ...DEFAULT_MIME_TYPES,
+  ["heic", "image/heic"],
+  ["heif", "image/heif"],
+]);
+
+function getReceiptFilesFromEvent(event: DropEvent | FileSystemFileHandle[]) {
+  return fromEvent(event, { mimeTypes: RECEIPT_MIME_TYPES });
 }
 
 const MAX_COMPRESSION_FILE_SIZE_MB = 50;
@@ -346,6 +359,7 @@ export function ReceiptUploader({
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
+    getFilesFromEvent: getReceiptFilesFromEvent,
     // The compact row has its own buttons (Add file / Paste link); the row
     // itself only accepts drops.
     noClick: hasReceipts,

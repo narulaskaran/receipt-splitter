@@ -1,6 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { listReceiptFiles, deleteReceiptFiles } from '@/lib/uploadthing-storage';
+import {
+  listReceiptFiles,
+  deleteReceiptFiles,
+  RECEIPT_ID_PREFIX,
+} from '@/lib/uploadthing-storage';
 import { sendErrorNotification } from '@/lib/webhook-notifications';
+
+// A large backlog means many sequential list and delete calls
+export const maxDuration = 300;
 
 const RETENTION_DAYS = 90;
 const BATCH_SIZE = 100;
@@ -42,9 +49,8 @@ export async function GET(request: NextRequest) {
       cutoffDate: cutoffDate.toISOString(),
     });
 
-    // List all files
-    // Note: If you have more than 500 files, you may need to implement pagination
-    const files = await listReceiptFiles(500);
+    // List all files before deleting any (throws if the listing is incomplete)
+    const files = await listReceiptFiles();
 
     if (files.length === 0) {
       console.log('[Cleanup] No files found');
@@ -58,10 +64,15 @@ export async function GET(request: NextRequest) {
 
     console.log(`[Cleanup] Found ${files.length} total files`);
 
-    // Filter files older than retention period
-    const filesToDelete = files.filter((file) => file.uploadedAt < cutoffDate);
+    // Only receipts past the retention period. The listing covers the whole
+    // UploadThing app, so anything without the receipt prefix is left alone.
+    const filesToDelete = files.filter(
+      (file) =>
+        file.customId?.startsWith(RECEIPT_ID_PREFIX) &&
+        file.uploadedAt < cutoffDate
+    );
 
-    console.log(`[Cleanup] Found ${filesToDelete.length} files older than ${RETENTION_DAYS} days`);
+    console.log(`[Cleanup] Found ${filesToDelete.length} receipt files older than ${RETENTION_DAYS} days`);
 
     if (filesToDelete.length === 0) {
       return NextResponse.json({

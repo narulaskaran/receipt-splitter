@@ -269,7 +269,7 @@ The application includes optional observability features that are designed to fa
 ### Cron Job (File Cleanup)
 - Endpoint: `/api/cron/cleanup-old-receipts`
 - Runs daily at 3 AM UTC (configured in `vercel.json`)
-- Deletes files older than 90 days from UploadThing
+- Deletes receipt files (custom ID starting `receipts/`) older than 90 days from UploadThing; other files in the app are left alone
 - Protected by optional `CRON_SECRET` authentication
 
 ### Rate Limiting (`/api/parse-receipt`)
