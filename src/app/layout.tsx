@@ -22,6 +22,17 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Receipt Splitter",
   description: "Upload a receipt, add people, and easily split items. No downloads or account creation required.",
+  // Link previews (iMessage, Slack...). The image is app/opengraph-image.tsx;
+  // /split overrides all of this per split.
+  openGraph: {
+    title: "Receipt Splitter",
+    description: "Snap the receipt. Split instantly.",
+    siteName: "Receipt Splitter",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
