@@ -84,7 +84,7 @@ function buildPreview(data: SharedSplitData): SplitPreview {
       name,
       amount: formatCurrency(data.amounts[i], data.currency),
     })),
-    callToAction: venmo ? "Tap to pay your share" : "Tap to see what you owe",
+    callToAction: venmo ? "Tap to pay" : "Tap to see what you owe",
   };
 }
 

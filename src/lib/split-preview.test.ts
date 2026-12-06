@@ -15,7 +15,7 @@ describe("split link previews", () => {
       total: "$30.00",
       note: "Buvette",
       date: "Fri, Sep 5, 2025",
-      callToAction: "Tap to pay your share",
+      callToAction: "Tap to pay",
       people: [
         { name: "Jon", amount: "$10.00" },
         { name: "Jane", amount: "$20.00" },

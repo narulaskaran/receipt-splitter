@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getSplitPreviewForImage } from "@/lib/split-preview";
-import { PWA_BACKGROUND_LIGHT } from "@/lib/pwa";
+import { APP_ICON_BLUE, PWA_BACKGROUND_LIGHT } from "@/lib/pwa";
 
 // Link preview image for a shared split (1200x630, Open Graph size). The
 // query is the split's own fields minus the phone (see split-preview.ts), so
@@ -90,7 +90,7 @@ export async function GET(request: Request) {
               gap: 16,
               padding: "22px 36px",
               borderRadius: 999,
-              backgroundColor: INK,
+              backgroundColor: APP_ICON_BLUE,
               color: "white",
               fontSize: 34,
             }}

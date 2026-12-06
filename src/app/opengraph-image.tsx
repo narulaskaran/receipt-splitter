@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { APP_ICON_BLUE as BLUE } from "@/lib/pwa";
 
 // Link preview image for the app itself (e.g. someone texting the homepage).
 // Shared /split links override it with a per-split image (api/og/split).
@@ -10,7 +11,6 @@ export const alt = "Receipt Splitter: snap the receipt, split instantly.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const BLUE = "#257de2";
 const BLUE_DARK = "#1a5fc0";
 
 export default async function Image() {

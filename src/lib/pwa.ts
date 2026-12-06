@@ -11,3 +11,6 @@ export const PWA_THEME_COLORS = [
   { media: "(prefers-color-scheme: light)", color: PWA_BACKGROUND_LIGHT },
   { media: "(prefers-color-scheme: dark)", color: PWA_BACKGROUND_DARK },
 ] satisfies Viewport["themeColor"];
+
+// The app icon's blue: the accent in link preview images.
+export const APP_ICON_BLUE = "#257de2";
