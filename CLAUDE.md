@@ -317,7 +317,8 @@ Shared links unfurl with a title and a 1200x630 image (iMessage, Slack, WhatsApp
 
 - `/split`: `page.tsx` is a server component whose `generateMetadata` reads the query and builds the title (`"{note}: {total} split N ways"`), description and image; the page UI itself is `split-page-client.tsx`. Logic is in `src/lib/split-preview.ts`.
 - The image is `GET /api/og/split` (`next/og` `ImageResponse`). Its query is the split's fields **minus `phone`**, because preview images are fetched and cached by third parties. Invalid splits get a 400 and the page falls back to a generic title.
-- The bundled Geist font lacks ₩, ₺ and full-width ￥, so the image swaps them for `¥`/`KRW`/`TRY` (`drawable()` in the route). Check new currencies' symbols render.
+- The bundled Geist font lacks ₩, ₺ and full-width ￥, so the image swaps them for `¥`/`KRW`/`TRY` (`drawable()` in `split-preview.ts`). Check new currencies' symbols render.
+- The route renders to a buffer, not a stream: Satori throws on some scripts (Arabic, Persian, Urdu: its fallback font loader hits an unsupported OpenType lookup), which would otherwise cut the response off. On failure it re-renders without the note and names ("Your split", "Person 1"...). Hebrew and Arabic that do render come out mirrored (Satori has no bidi support).
 - Everything else uses `src/app/opengraph-image.tsx` (static, built at build time).
 - Crawlers get blocking (non-streamed) metadata because iMessage's user agent (`facebookexternalhit ... Twitterbot`) matches Next's default `htmlLimitedBots`. On Vercel, Next sets `metadataBase` from the deployment URL. Locally, image URLs point at localhost.
 

@@ -107,11 +107,78 @@ export function splitPreviewImageQuery(input: SearchParamsInput): string {
   return params.toString();
 }
 
-/** Preview from the image route's query (no phone). */
+/**
+ * Preview from the image route's query (no phone). Only the preview fields
+ * are read, so extra params (cache busters, `receipts`) are ignored.
+ */
 export function getSplitPreviewForImage(
   params: URLSearchParams
 ): SplitPreview | null {
-  const withPhone = new URLSearchParams(params);
-  withPhone.set("phone", PLACEHOLDER_PHONE);
-  return getSplitPreview(withPhone);
+  const fields = new URLSearchParams(splitPreviewImageQuery(params));
+  fields.set("phone", PLACEHOLDER_PHONE);
+  return getSplitPreview(fields);
+}
+
+// What the image draws. Kept here (not in the route file, which may only
+// export handlers) so it can be unit tested.
+
+const MAX_IMAGE_ROWS = 4;
+
+// The bundled Geist font has no ₩, ₺ or full-width ￥ (ja-JP formatting), and
+// Satori draws a box for missing glyphs. Fall back to ¥ and currency codes.
+const MISSING_GLYPHS: [string, string][] = [
+  ["\uFFE5", "\u00A5"],
+  ["\u20A9", "KRW\u00A0"],
+  ["\u20BA", "TRY\u00A0"],
+];
+
+export function drawable(text: string): string {
+  return MISSING_GLYPHS.reduce((s, [from, to]) => s.replaceAll(from, to), text);
+}
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** First user-perceived character (keeps flags and emoji sequences whole). */
+export function avatarInitial(name: string): string {
+  const first = graphemes.segment(name)[Symbol.iterator]().next().value;
+  return first ? first.segment.toUpperCase() : "";
+}
+
+export interface SplitPreviewImage {
+  heading: string;
+  note: string;
+  summary: string;
+  callToAction: string;
+  rows: { initial: string; name: string; amount: string }[];
+  hidden: number;
+}
+
+/**
+ * The image's content. `anonymous` drops the note and names, for when the
+ * user's text can't be drawn (Satori throws on some scripts, e.g. Arabic).
+ */
+export function splitPreviewImage(
+  preview: SplitPreview,
+  { anonymous = false }: { anonymous?: boolean } = {}
+): SplitPreviewImage {
+  const count = preview.people.length;
+  const shown = preview.people.slice(
+    0,
+    count > MAX_IMAGE_ROWS ? MAX_IMAGE_ROWS - 1 : MAX_IMAGE_ROWS
+  );
+  return {
+    heading: preview.date ?? "Receipt Splitter",
+    note: anonymous ? "Your split" : preview.note,
+    summary: `${drawable(preview.total)} total · ${peopleLabel(count)}`,
+    callToAction: preview.callToAction,
+    rows: shown.map((person, i) => {
+      const name = anonymous ? `Person ${i + 1}` : person.name;
+      return {
+        initial: anonymous ? String(i + 1) : avatarInitial(name),
+        name,
+        amount: drawable(person.amount),
+      };
+    }),
+    hidden: count - shown.length,
+  };
 }
