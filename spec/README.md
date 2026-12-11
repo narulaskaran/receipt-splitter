@@ -38,3 +38,6 @@ PR is a behavior change for all platforms and should be reviewed as one.
 
 Money rounds half away from zero on the decimal value (Decimal.js `ROUND_HALF_UP`),
 not on the binary floating-point value: `toMinorUnits(1.005, "USD")` is `101`.
+
+JSON has no `NaN` or `Infinity`, so non-finite inputs aren't covered here. On the
+web they convert to `0`; each platform tests that in its own suite.

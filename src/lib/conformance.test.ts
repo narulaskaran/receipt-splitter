@@ -20,13 +20,18 @@ const OPERATIONS: Record<string, Fn> = {
 
 const dir = path.join(__dirname, "../../spec/conformance");
 const files = fs.readdirSync(dir).filter((file) => file.endsWith(".json"));
+if (files.length === 0) throw new Error(`No fixtures found in ${dir}`);
 
 describe.each(files)("conformance: %s", (file) => {
   const { cases } = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8")) as {
     cases: Case[];
   };
 
-  it("has unique case ids", () => {
+  it("has well-formed cases with unique ids", () => {
+    expect(cases.length).toBeGreaterThan(0);
+    for (const c of cases) {
+      expect(Array.isArray(c.args) && "expected" in c).toBe(true);
+    }
     const ids = cases.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
