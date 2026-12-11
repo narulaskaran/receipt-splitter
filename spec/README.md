@@ -23,6 +23,9 @@ Each file in `conformance/` is one module:
 - `args`: positional arguments, as JSON.
 - `expected`: the exact result, compared with deep equality.
 - `note` (optional): why the case exists, for edge cases that are easy to get wrong.
+- `knownBug` (optional): `true` when the expected value pins a known defect. Every
+  platform must still match it, so links and totals agree, but the case will change
+  when the bug is fixed. Don't build on it.
 
 ## Runners
 
