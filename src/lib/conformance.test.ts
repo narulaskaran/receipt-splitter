@@ -3,6 +3,13 @@
 import fs from "fs";
 import path from "path";
 import { fromMinorUnits, isSupportedCurrency, toMinorUnits } from "./currency";
+import {
+  calculatePersonTotals,
+  calculateSubtotal,
+  distributeEqualShares,
+  fixMultiQuantityPrices,
+} from "./receipt-utils";
+import type { Person, PersonItemAssignment, Receipt } from "@/types";
 
 type Fn = (...args: never[]) => unknown;
 interface Case {
@@ -12,10 +19,36 @@ interface Case {
   expected: unknown;
 }
 
+/**
+ * What each person owes, in minor units (what users see and pay).
+ * `assignments` is [itemIndex, shares][]; people are the ids that appear in it.
+ */
+function splitTotals(receipt: Receipt, assignments: [number, PersonItemAssignment[]][]) {
+  const ids = [...new Set(assignments.flatMap(([, shares]) => shares.map((s) => s.personId)))];
+  const people = ids.map((id) => ({ id, name: id, items: [] }) as unknown as Person);
+  const minor = (amount = 0) => toMinorUnits(amount, receipt.currency);
+  return Object.fromEntries(
+    calculatePersonTotals(receipt, people, new Map(assignments)).map((p) => [
+      p.id,
+      {
+        items: minor(p.totalBeforeTax),
+        tax: minor(p.tax),
+        fees: minor(p.fees),
+        tip: minor(p.tip),
+        total: minor(p.finalTotal),
+      },
+    ])
+  );
+}
+
 const OPERATIONS: Record<string, Fn> = {
   toMinorUnits,
   fromMinorUnits,
   isSupportedCurrency,
+  splitTotals,
+  distributeEqualShares,
+  calculateSubtotal,
+  fixMultiQuantityPrices,
 };
 
 const dir = path.join(__dirname, "../../spec/conformance");
