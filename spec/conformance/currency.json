@@ -1,0 +1,640 @@
+{
+  "description": "Currency minor-unit conversion and the supported-currency list (src/lib/currency.ts).",
+  "cases": [
+    {
+      "id": "to-minor/usd",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "USD"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/usd",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "USD"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/eur",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "EUR"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/eur",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "EUR"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/gbp",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "GBP"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/gbp",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "GBP"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/cad",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "CAD"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/cad",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "CAD"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/aud",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "AUD"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/aud",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "AUD"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/cny",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "CNY"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/cny",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "CNY"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/inr",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "INR"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/inr",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "INR"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/mxn",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "MXN"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/mxn",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "MXN"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/chf",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "CHF"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/chf",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "CHF"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/sek",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "SEK"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/sek",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "SEK"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/nzd",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "NZD"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/nzd",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "NZD"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/sgd",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "SGD"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/sgd",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "SGD"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/hkd",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "HKD"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/hkd",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "HKD"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/nok",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "NOK"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/nok",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "NOK"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/dkk",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "DKK"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/dkk",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "DKK"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/pln",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "PLN"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/pln",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "PLN"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/brl",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "BRL"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/brl",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "BRL"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/try",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "TRY"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/try",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "TRY"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "to-minor/jpy",
+      "fn": "toMinorUnits",
+      "args": [
+        1234,
+        "JPY"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "to-minor/jpy-rounds-fraction",
+      "fn": "toMinorUnits",
+      "args": [
+        1234.5,
+        "JPY"
+      ],
+      "expected": 1235
+    },
+    {
+      "id": "from-minor/jpy",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "JPY"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "to-minor/krw",
+      "fn": "toMinorUnits",
+      "args": [
+        1234,
+        "KRW"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "to-minor/krw-rounds-fraction",
+      "fn": "toMinorUnits",
+      "args": [
+        1234.5,
+        "KRW"
+      ],
+      "expected": 1235
+    },
+    {
+      "id": "from-minor/krw",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "KRW"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "to-minor/half-cent-rounds-up",
+      "fn": "toMinorUnits",
+      "args": [
+        0.005,
+        "USD"
+      ],
+      "expected": 1
+    },
+    {
+      "id": "to-minor/negative-half-cent-rounds-away-from-zero",
+      "fn": "toMinorUnits",
+      "args": [
+        -0.005,
+        "USD"
+      ],
+      "expected": -1
+    },
+    {
+      "id": "to-minor/binary-float-1.005",
+      "fn": "toMinorUnits",
+      "args": [
+        1.005,
+        "USD"
+      ],
+      "expected": 101,
+      "note": "1.005 * 100 is 100.49999... in binary floating point; implementations must round the decimal value"
+    },
+    {
+      "id": "to-minor/float-sum-0.1-plus-0.2",
+      "fn": "toMinorUnits",
+      "args": [
+        0.30000000000000004,
+        "USD"
+      ],
+      "expected": 30
+    },
+    {
+      "id": "to-minor/zero",
+      "fn": "toMinorUnits",
+      "args": [
+        0,
+        "USD"
+      ],
+      "expected": 0
+    },
+    {
+      "id": "to-minor/unknown-currency-uses-usd",
+      "fn": "toMinorUnits",
+      "args": [
+        12.34,
+        "XYZ"
+      ],
+      "expected": 1234
+    },
+    {
+      "id": "from-minor/unknown-currency-uses-usd",
+      "fn": "fromMinorUnits",
+      "args": [
+        1234,
+        "XYZ"
+      ],
+      "expected": 12.34
+    },
+    {
+      "id": "from-minor/one-cent",
+      "fn": "fromMinorUnits",
+      "args": [
+        1,
+        "USD"
+      ],
+      "expected": 0.01
+    },
+    {
+      "id": "supported/usd",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "USD"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/eur",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "EUR"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/gbp",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "GBP"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/cad",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "CAD"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/aud",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "AUD"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/cny",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "CNY"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/inr",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "INR"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/mxn",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "MXN"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/chf",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "CHF"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/sek",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "SEK"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/nzd",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "NZD"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/sgd",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "SGD"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/hkd",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "HKD"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/nok",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "NOK"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/dkk",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "DKK"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/pln",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "PLN"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/brl",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "BRL"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/try",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "TRY"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/jpy",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "JPY"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/krw",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "KRW"
+      ],
+      "expected": true
+    },
+    {
+      "id": "supported/unknown",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "XYZ"
+      ],
+      "expected": false
+    },
+    {
+      "id": "supported/lowercase-is-not-supported",
+      "fn": "isSupportedCurrency",
+      "args": [
+        "usd"
+      ],
+      "expected": false
+    },
+    {
+      "id": "supported/empty",
+      "fn": "isSupportedCurrency",
+      "args": [
+        ""
+      ],
+      "expected": false
+    }
+  ]
+}

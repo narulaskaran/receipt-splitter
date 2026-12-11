@@ -1,0 +1,40 @@
+# Cross-platform conformance spec
+
+Every client (web today; iOS and Android later) must produce the same results for
+the app's core logic: split math, currency conversion, share links and payment links.
+This folder is the single source of truth for that behavior, written as
+language-neutral JSON so each platform's test suite can run the same cases.
+
+## Fixture format
+
+Each file in `conformance/` is one module:
+
+```json
+{
+  "description": "What this module covers",
+  "cases": [
+    { "id": "to-minor/usd", "fn": "toMinorUnits", "args": [12.34, "USD"], "expected": 1234 }
+  ]
+}
+```
+
+- `id`: stable, unique within the file. Never reuse an id for a different behavior.
+- `fn`: the operation's name. Each platform maps it to its own implementation.
+- `args`: positional arguments, as JSON.
+- `expected`: the exact result, compared with deep equality.
+- `note` (optional): why the case exists, for edge cases that are easy to get wrong.
+
+## Runners
+
+- Web: `src/lib/conformance.test.ts` runs every case with Jest (`npm test`).
+- iOS / Android: to come. They must load these files as-is, not copies.
+
+## Changing behavior
+
+Change the fixture first, then make every platform pass it. A fixture change in a
+PR is a behavior change for all platforms and should be reviewed as one.
+
+## Rounding
+
+Money rounds half away from zero on the decimal value (Decimal.js `ROUND_HALF_UP`),
+not on the binary floating-point value: `toMinorUnits(1.005, "USD")` is `101`.
