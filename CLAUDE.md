@@ -183,6 +183,7 @@ import { calculateTotals } from '@/lib/receipt-utils';
 ### Testing Patterns
 
 - Test files are co-located with source files (`*.test.tsx`, `*.test.ts`)
+- Cross-platform conformance fixtures live in `spec/conformance/*.json` (see `spec/README.md`) and run via `src/lib/conformance.test.ts`. When changing currency, split math or share/payment links, update the fixtures first
 - Use `@testing-library/react` for component tests
 - Mock external dependencies (localStorage, fetch, etc.)
 - Test utilities are in `src/test/test-utils.ts`
