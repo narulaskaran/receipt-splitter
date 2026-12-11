@@ -6,7 +6,7 @@
  * does not provide them.
  */
 import { z } from "zod";
-import { fixMultiQuantityPrices } from "@/lib/receipt-utils";
+import { fixMultiQuantityPrices, normalizeParsedReceipt } from "@/lib/receipt-utils";
 import {
   receiptItemSchema,
   receiptSchema,
@@ -44,29 +44,9 @@ import { uploadReceiptFile } from "@/lib/uploadthing-storage";
 import { screenshotReceiptUrl, ReceiptUrlError } from "@/lib/receipt-screenshot";
 import { POST } from "@/app/api/parse-receipt/route";
 
-// Helper function that mirrors the normalization logic in route.ts
+// Schema-validate, then normalize, exactly as the route does
 function normalizeReceipt(data: z.input<typeof receiptSchema>) {
-  const allItems = data.items;
-  const validItems = allItems.filter(
-    (item): item is typeof item & { price: number } => item.price !== null
-  );
-
-  const filteredItems = allItems.filter((item) => item.price === null);
-
-  return {
-    normalizedReceipt: {
-      ...data,
-      subtotal: data.subtotal ?? 0,
-      tax: data.tax ?? 0,
-      total: data.total ?? 0,
-      items: validItems.map((item) => ({
-        ...item,
-        quantity: item.quantity ?? 1,
-      })),
-    },
-    filteredItems,
-    allItemsFiltered: validItems.length === 0 && allItems.length > 0,
-  };
+  return normalizeParsedReceipt(receiptSchema.parse(data));
 }
 
 describe("parse-receipt schema validation", () => {

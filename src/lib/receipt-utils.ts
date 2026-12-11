@@ -1,6 +1,9 @@
 import Decimal from 'decimal.js';
 import { type Person, type Receipt, type ReceiptItem, type PersonItem, type PersonItemAssignment, type StoredReceipt, type ItemAssignments } from '@/types';
 import { VALIDATION_LIMITS } from './split-sharing';
+import { DEFAULT_CURRENCY, isSupportedCurrency } from './currency';
+import type { z } from 'zod';
+import type { receiptSchema } from './receipt-schema';
 
 export { formatCurrency } from './currency';
 
@@ -61,6 +64,36 @@ export function fixMultiQuantityPrices(
   }
 
   return { items, corrected: false };
+}
+
+/**
+ * Turns a schema-validated model response into a Receipt: drops unpriced
+ * modifiers (e.g. "ADD CHEESE"), defaults nullable numbers and quantity,
+ * falls back to USD for unsupported currencies, and fixes line-total prices.
+ */
+export function normalizeParsedReceipt(data: z.output<typeof receiptSchema>) {
+  const priced = data.items.filter(
+    (item): item is typeof item & { price: number } => item.price !== null
+  );
+  const subtotal = data.subtotal ?? 0;
+  const { items, corrected } = fixMultiQuantityPrices(
+    priced.map((item) => ({ ...item, quantity: item.quantity ?? 1 })),
+    subtotal
+  );
+  return {
+    normalizedReceipt: {
+      ...data,
+      currency: isSupportedCurrency(data.currency) ? data.currency : DEFAULT_CURRENCY,
+      subtotal,
+      tax: data.tax ?? 0,
+      fees: data.fees ?? null,
+      total: data.total ?? 0,
+      items,
+    },
+    filteredItems: data.items.filter((item) => item.price === null),
+    allItemsFiltered: priced.length === 0 && data.items.length > 0,
+    pricesCorrected: corrected,
+  };
 }
 
 /**
