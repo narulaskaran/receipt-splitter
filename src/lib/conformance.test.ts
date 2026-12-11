@@ -11,11 +11,17 @@ import {
 } from "./receipt-utils";
 import {
   deserializeSplitData,
+  isValidPhoneNumber,
   serializeSplitData,
   validateSplitDataDetailed,
   type SharedReceiptBreakdown,
   type SharedSplitData,
 } from "./split-sharing";
+import {
+  formatVenmoNote,
+  generateVenmoLink,
+  generateVenmoWebLink,
+} from "./venmo-utils";
 import type { Person, PersonItemAssignment, Receipt } from "@/types";
 
 type Fn = (...args: never[]) => unknown;
@@ -77,6 +83,10 @@ const OPERATIONS: Record<string, Fn> = {
   encodeShareQuery,
   decodeShareQuery: (query: string) => deserializeSplitData(new URLSearchParams(query)),
   shareErrors: (data: SharedSplitData) => validateSplitDataDetailed(data).errors,
+  generateVenmoLink,
+  generateVenmoWebLink,
+  formatVenmoNote,
+  isValidPhoneNumber,
 };
 
 const dir = path.join(__dirname, "../../spec/conformance");
