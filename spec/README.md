@@ -41,6 +41,12 @@ doubles on every platform. Rounding applies to the number's shortest round-trip
 decimal form, which is what JavaScript, Swift (`"\(double)"`) and Kotlin
 (`toString()`) all print. A native runner should build its decimal from that
 string, for example `Decimal(string: "\(double)")`, not by multiplying the double.
+Java and Kotlin print `1.0E7` and up in exponent form; `BigDecimal` parses that exactly.
+
+## Share links
+
+Link query strings are compared as decoded `[key, value]` pairs, so an encoder may
+write a space as `+` or `%20`; decoders must accept both.
 
 ## Rounding
 
