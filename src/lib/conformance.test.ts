@@ -9,6 +9,13 @@ import {
   distributeEqualShares,
   fixMultiQuantityPrices,
 } from "./receipt-utils";
+import {
+  deserializeSplitData,
+  serializeSplitData,
+  validateSplitDataDetailed,
+  type SharedReceiptBreakdown,
+  type SharedSplitData,
+} from "./split-sharing";
 import type { Person, PersonItemAssignment, Receipt } from "@/types";
 
 type Fn = (...args: never[]) => unknown;
@@ -41,6 +48,24 @@ function splitTotals(receipt: Receipt, assignments: [number, PersonItemAssignmen
   );
 }
 
+interface ShareInput {
+  people: { name: string; total: number }[];
+  note: string;
+  phone: string;
+  currency: string;
+  date?: string;
+  receipts?: SharedReceiptBreakdown[];
+}
+
+/** A split's share-link query as decoded [key, value] pairs, in order. */
+function encodeShareQuery(s: ShareInput) {
+  const people = s.people.map(
+    (p, i) => ({ id: String(i), name: p.name, finalTotal: p.total }) as unknown as Person
+  );
+  const params = serializeSplitData(people, s.note, s.phone, s.currency, s.date, s.receipts);
+  return [...params.entries()];
+}
+
 const OPERATIONS: Record<string, Fn> = {
   toMinorUnits,
   fromMinorUnits,
@@ -49,6 +74,9 @@ const OPERATIONS: Record<string, Fn> = {
   distributeEqualShares,
   calculateSubtotal,
   fixMultiQuantityPrices,
+  encodeShareQuery,
+  decodeShareQuery: (query: string) => deserializeSplitData(new URLSearchParams(query)),
+  shareErrors: (data: SharedSplitData) => validateSplitDataDetailed(data).errors,
 };
 
 const dir = path.join(__dirname, "../../spec/conformance");
