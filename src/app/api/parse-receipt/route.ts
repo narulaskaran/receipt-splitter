@@ -8,10 +8,9 @@ import {
 import { uploadReceiptFile } from "@/lib/uploadthing-storage";
 import { MAX_FILE_SIZE_BYTES, MAX_FILE_SIZE_MB } from "@/lib/constants";
 import { type GeolocationData } from "@/types";
-import { fixMultiQuantityPrices } from "@/lib/receipt-utils";
+import { normalizeParsedReceipt } from "@/lib/receipt-utils";
 import { screenshotReceiptUrl, ReceiptUrlError } from "@/lib/receipt-screenshot";
 import { normalizeReceiptUrl } from "@/lib/receipt-url";
-import { DEFAULT_CURRENCY, isSupportedCurrency } from "@/lib/currency";
 import {
   receiptSchema,
   receiptJsonSchema,
@@ -306,16 +305,9 @@ export async function POST(request: NextRequest) {
 
       console.log("Successfully parsed receipt data");
 
-      // Normalize receipt data to match Receipt type (ensure numeric fields are never null)
-      // Filter out items with null prices (these are typically modifiers like "ADD CHEESE"
-      // that don't have their own price - the cost is included in the parent item)
-      const allItems = validationResult.data.items;
-      const validItems = allItems.filter(
-        (item): item is typeof item & { price: number } => item.price !== null
-      );
+      const { normalizedReceipt, filteredItems, allItemsFiltered, pricesCorrected } =
+        normalizeParsedReceipt(validationResult.data);
 
-      // Log filtered items for debugging/analytics
-      const filteredItems = allItems.filter((item) => item.price === null);
       if (filteredItems.length > 0) {
         console.log(
           `Filtered out ${filteredItems.length} item(s) with null prices:`,
@@ -324,7 +316,7 @@ export async function POST(request: NextRequest) {
       }
 
       // Return error if all items were filtered out (receipt has no priced items)
-      if (validItems.length === 0 && allItems.length > 0) {
+      if (allItemsFiltered) {
         console.error(
           "All items filtered out - receipt contained only modifiers/items without prices"
         );
@@ -337,47 +329,17 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const subtotalValue = validationResult.data.subtotal ?? 0;
-
-      // Guard against unsupported currency codes: the model can return any ISO
-      // code, but only currencies in src/lib/currency.ts have display/formatting
-      // metadata. Fall back to USD (the documented default) to avoid a silent
-      // financial mismatch between the raw code and USD formatting rules.
-      let currency = validationResult.data.currency;
-      if (!isSupportedCurrency(currency)) {
+      if (normalizedReceipt.currency !== validationResult.data.currency) {
         console.warn(
-          `[parse-receipt] Unsupported currency "${currency}" returned by the model; falling back to USD`
+          `[parse-receipt] Unsupported currency "${validationResult.data.currency}" returned by the model; falling back to USD`
         );
-        currency = DEFAULT_CURRENCY;
       }
-
-      // Normalize items: ensure quantity defaults to 1
-      const normalizedItems = validItems.map((item) => ({
-        ...item,
-        quantity: item.quantity ?? 1,
-      }));
-
-      // Cross-check items total against subtotal and auto-correct multi-quantity
-      // price errors (LLM returned line total instead of per-unit price).
-      const { items: correctedItems, corrected: pricesCorrected } =
-        fixMultiQuantityPrices(normalizedItems, subtotalValue);
       if (pricesCorrected) {
         console.log(
           "[parse-receipt] Auto-corrected multi-quantity item prices: " +
-            "model returned line totals instead of per-unit prices. " +
-            `Affected items: ${correctedItems.filter((_, i) => normalizedItems[i].price !== correctedItems[i].price).map((item) => item.name).join(", ")}`
+            "model returned line totals instead of per-unit prices."
         );
       }
-
-      const normalizedReceipt = {
-        ...validationResult.data,
-        currency,
-        subtotal: subtotalValue,
-        tax: validationResult.data.tax ?? 0,
-        fees: validationResult.data.fees ?? null,
-        total: validationResult.data.total ?? 0,
-        items: correctedItems,
-      };
 
       // Send webhook notification after upload completes (success or failure)
       // The webhook receives fileUrl (URL if upload succeeded, null if it failed)
