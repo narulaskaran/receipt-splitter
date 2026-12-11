@@ -46,9 +46,9 @@
     {"id": "to-minor/half-cent-rounds-up", "fn": "toMinorUnits", "args": [0.005, "USD"], "expected": 1},
     {"id": "to-minor/negative-half-cent-rounds-away-from-zero", "fn": "toMinorUnits", "args": [-0.005, "USD"], "expected": -1},
     {"id": "to-minor/binary-float-1.005", "fn": "toMinorUnits", "args": [1.005, "USD"], "expected": 101, "note": "1.005 * 100 is 100.49999... in binary floating point; implementations must round the decimal value"},
-    {"id": "to-minor/float-sum-0.1-plus-0.2", "fn": "toMinorUnits", "args": [0.30000000000000004, "USD"], "expected": 30},
+    {"id": "to-minor/float-sum-0.1-plus-0.2", "fn": "toMinorUnits", "args": [0.30000000000000004, "USD"], "expected": 30, "note": "0.1 + 0.2 in binary floating point is 0.30000000000000004; it must still be 30 cents"},
     {"id": "to-minor/zero", "fn": "toMinorUnits", "args": [0, "USD"], "expected": 0},
-    {"id": "to-minor/unknown-currency-uses-usd", "fn": "toMinorUnits", "args": [12.34, "XYZ"], "expected": 1234},
+    {"id": "to-minor/unknown-currency-uses-usd", "fn": "toMinorUnits", "args": [12.34, "XYZ"], "expected": 1234, "note": "Intentional: unknown codes fall back to USD (2 decimals) rather than failing"},
     {"id": "from-minor/unknown-currency-uses-usd", "fn": "fromMinorUnits", "args": [1234, "XYZ"], "expected": 12.34},
     {"id": "from-minor/one-cent", "fn": "fromMinorUnits", "args": [1, "USD"], "expected": 0.01},
     {"id": "supported/usd", "fn": "isSupportedCurrency", "args": ["USD"], "expected": true},
@@ -75,6 +75,9 @@
     {"id": "supported/lowercase-is-not-supported", "fn": "isSupportedCurrency", "args": ["usd"], "expected": false},
     {"id": "supported/empty", "fn": "isSupportedCurrency", "args": [""], "expected": false},
     {"id": "to-minor/large-amount", "fn": "toMinorUnits", "args": [9999999.99, "USD"], "expected": 999999999},
-    {"id": "from-minor/negative", "fn": "fromMinorUnits", "args": [-1234, "USD"], "expected": -12.34}
+    {"id": "from-minor/negative", "fn": "fromMinorUnits", "args": [-1234, "USD"], "expected": -12.34},
+    {"id": "to-minor/negative-1.005", "fn": "toMinorUnits", "args": [-1.005, "USD"], "expected": -101},
+    {"id": "to-minor/0.015", "fn": "toMinorUnits", "args": [0.015, "USD"], "expected": 2},
+    {"id": "to-minor/jpy-below-half-rounds-down", "fn": "toMinorUnits", "args": [1234.4, "JPY"], "expected": 1234}
   ]
 }

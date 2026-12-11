@@ -34,6 +34,14 @@ Each file in `conformance/` is one module:
 Change the fixture first, then make every platform pass it. A fixture change in a
 PR is a behavior change for all platforms and should be reviewed as one.
 
+## Numbers
+
+Money arguments are plain JSON numbers because the app's own inputs are binary
+doubles on every platform. Rounding applies to the number's shortest round-trip
+decimal form, which is what JavaScript, Swift (`"\(double)"`) and Kotlin
+(`toString()`) all print. A native runner should build its decimal from that
+string, for example `Decimal(string: "\(double)")`, not by multiplying the double.
+
 ## Rounding
 
 Money rounds half away from zero on the decimal value (Decimal.js `ROUND_HALF_UP`),
