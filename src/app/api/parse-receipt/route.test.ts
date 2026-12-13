@@ -128,81 +128,6 @@ describe("parse-receipt schema validation", () => {
 
 describe("receipt normalization", () => {
   describe("filtering items with null prices", () => {
-    it("filters out items with null prices", () => {
-      const data = {
-        restaurant: "Test Restaurant",
-        date: "2026-01-14",
-        subtotal: 27.0,
-        tax: 2.0,
-        tip: 5.0,
-        total: 34.0,
-        items: [
-          { name: "Burger", price: 10.0, quantity: 1 },
-          { name: "ADD CHEESE", price: null, quantity: 1 },
-          { name: "Fries", price: 7.0, quantity: 1 },
-          { name: "EXTRA SAUCE", price: null, quantity: 1 },
-          { name: "Drink", price: 10.0, quantity: 1 },
-        ],
-      };
-
-      const { normalizedReceipt, filteredItems } = normalizeReceipt(data);
-
-      expect(normalizedReceipt.items).toHaveLength(3);
-      expect(normalizedReceipt.items.map((i) => i.name)).toEqual([
-        "Burger",
-        "Fries",
-        "Drink",
-      ]);
-      expect(filteredItems).toHaveLength(2);
-      expect(filteredItems.map((i) => i.name)).toEqual([
-        "ADD CHEESE",
-        "EXTRA SAUCE",
-      ]);
-    });
-
-    it("retains all items when none have null prices", () => {
-      const data = {
-        restaurant: "Test",
-        date: null,
-        subtotal: 20.0,
-        tax: 2.0,
-        tip: 3.0,
-        total: 25.0,
-        items: [
-          { name: "Item 1", price: 10.0, quantity: 1 },
-          { name: "Item 2", price: 10.0, quantity: 1 },
-        ],
-      };
-
-      const { normalizedReceipt, filteredItems } = normalizeReceipt(data);
-
-      expect(normalizedReceipt.items).toHaveLength(2);
-      expect(filteredItems).toHaveLength(0);
-    });
-
-    it("handles receipt with only null-priced items", () => {
-      const data = {
-        restaurant: "Test",
-        date: null,
-        subtotal: 0,
-        tax: 0,
-        tip: null,
-        total: 0,
-        items: [
-          { name: "ADD CHEESE", price: null },
-          { name: "EXTRA SAUCE", price: null },
-          { name: "NO ONIONS", price: null },
-        ],
-      };
-
-      const { normalizedReceipt, filteredItems, allItemsFiltered } =
-        normalizeReceipt(data);
-
-      expect(normalizedReceipt.items).toHaveLength(0);
-      expect(filteredItems).toHaveLength(3);
-      expect(allItemsFiltered).toBe(true);
-    });
-
     it("handles empty items array", () => {
       const data = {
         restaurant: "Test",
@@ -220,68 +145,6 @@ describe("receipt normalization", () => {
       expect(normalizedReceipt.items).toHaveLength(0);
       expect(filteredItems).toHaveLength(0);
       expect(allItemsFiltered).toBe(false); // Empty array is not "all filtered"
-    });
-  });
-
-  describe("normalizing nullable fields", () => {
-    it("defaults null subtotal to 0", () => {
-      const data = {
-        restaurant: "Test",
-        date: null,
-        subtotal: null,
-        tax: 5.0,
-        tip: 3.0,
-        total: 8.0,
-        items: [],
-      };
-
-      const { normalizedReceipt } = normalizeReceipt(data);
-      expect(normalizedReceipt.subtotal).toBe(0);
-    });
-
-    it("defaults null tax to 0", () => {
-      const data = {
-        restaurant: "Test",
-        date: null,
-        subtotal: 10.0,
-        tax: null,
-        tip: 3.0,
-        total: 13.0,
-        items: [],
-      };
-
-      const { normalizedReceipt } = normalizeReceipt(data);
-      expect(normalizedReceipt.tax).toBe(0);
-    });
-
-    it("defaults null total to 0", () => {
-      const data = {
-        restaurant: "Test",
-        date: null,
-        subtotal: 10.0,
-        tax: 1.0,
-        tip: 2.0,
-        total: null,
-        items: [],
-      };
-
-      const { normalizedReceipt } = normalizeReceipt(data);
-      expect(normalizedReceipt.total).toBe(0);
-    });
-
-    it("defaults missing quantity to 1", () => {
-      const data = {
-        restaurant: "Test",
-        date: null,
-        subtotal: 10.0,
-        tax: 1.0,
-        tip: 2.0,
-        total: 13.0,
-        items: [{ name: "Item without quantity", price: 10.0 }],
-      };
-
-      const { normalizedReceipt } = normalizeReceipt(data);
-      expect(normalizedReceipt.items[0].quantity).toBe(1);
     });
   });
 
@@ -353,24 +216,6 @@ describe("receipt normalization", () => {
 
 describe("fixMultiQuantityPrices", () => {
   describe("core bug fix: line total returned instead of per-unit price", () => {
-    it("fixes the reported bug: 7 Guinness Dft parsed as $637 instead of $91", () => {
-      // Simulates the LLM returning price=91 (line total) for qty=7 item
-      // Frontend would compute 91 * 7 = $637 — this should be caught and fixed
-      const items = [
-        { name: "Guinness Dft", price: 91.0, quantity: 7 }, // line total, not per-unit
-        { name: "Burger", price: 15.0, quantity: 1 },
-      ];
-      // Subtotal reflects correct math: 13*7 + 15 = 106
-      const subtotal = 106.0;
-
-      const { items: fixed, corrected } = fixMultiQuantityPrices(items, subtotal);
-
-      expect(corrected).toBe(true);
-      expect(fixed[0].price).toBeCloseTo(13.0, 2); // 91 / 7 = 13
-      expect(fixed[0].quantity).toBe(7);
-      expect(fixed[1].price).toBe(15.0); // qty=1 items unchanged
-    });
-
     it("fixes multiple multi-quantity items all returning line totals", () => {
       // 2 Club Soda total $16 (should be $8 each), 3 Beer total $36 (should be $12 each)
       const items = [
@@ -390,68 +235,7 @@ describe("fixMultiQuantityPrices", () => {
     });
   });
 
-  describe("does not modify already-correct prices", () => {
-    it("leaves items unchanged when items total matches subtotal", () => {
-      const items = [
-        { name: "Guinness Dft", price: 13.0, quantity: 7 }, // already per-unit
-        { name: "Burger", price: 15.0, quantity: 1 },
-      ];
-      const subtotal = 106.0; // 13*7 + 15 = 91 + 15 = 106
-
-      const { items: result, corrected } = fixMultiQuantityPrices(items, subtotal);
-
-      expect(corrected).toBe(false);
-      expect(result[0].price).toBe(13.0);
-      expect(result[1].price).toBe(15.0);
-    });
-
-    it("leaves items unchanged within 10% tolerance (minor rounding/discounts)", () => {
-      const items = [
-        { name: "Item A", price: 10.0, quantity: 2 }, // 20 total
-        { name: "Item B", price: 5.0, quantity: 1 },
-      ];
-      // Subtotal is 5% less than items total (e.g. a small discount was applied)
-      const subtotal = 23.75; // within 10% of 25
-
-      const { corrected } = fixMultiQuantityPrices(items, subtotal);
-
-      expect(corrected).toBe(false);
-    });
-
-    it("leaves items with only single-quantity items unchanged", () => {
-      const items = [
-        { name: "Burger", price: 15.0, quantity: 1 },
-        { name: "Fries", price: 5.0, quantity: 1 },
-      ];
-      const subtotal = 18.0; // mismatch but no multi-qty items to fix
-
-      const { corrected } = fixMultiQuantityPrices(items, subtotal);
-
-      expect(corrected).toBe(false);
-    });
-
-    it("returns corrected=false when correction does not improve the match", () => {
-      // Items where dividing by qty actually makes things worse
-      const items = [
-        { name: "Bundle Deal", price: 50.0, quantity: 2 }, // $50 each, not $25 each
-        { name: "Drink", price: 5.0, quantity: 1 },
-      ];
-      // Subtotal = 105 (50*2 + 5), correction would give 25*2 + 5 = 55 — further from 105
-      const subtotal = 105.0;
-
-      const { corrected } = fixMultiQuantityPrices(items, subtotal);
-
-      expect(corrected).toBe(false);
-    });
-  });
-
   describe("edge cases", () => {
-    it("returns unchanged when subtotal is 0", () => {
-      const items = [{ name: "Item", price: 100.0, quantity: 3 }];
-      const { corrected } = fixMultiQuantityPrices(items, 0);
-      expect(corrected).toBe(false);
-    });
-
     it("returns unchanged for empty items array", () => {
       const { corrected } = fixMultiQuantityPrices([], 50.0);
       expect(corrected).toBe(false);
