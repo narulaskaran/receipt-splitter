@@ -117,7 +117,6 @@ describe('Currency utilities', () => {
       expect(isSupportedCurrency('constructor')).toBe(false);
       expect(isSupportedCurrency('hasOwnProperty')).toBe(false);
     });
-
   });
 
   describe('Cache behavior', () => {
