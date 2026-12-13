@@ -15,7 +15,7 @@ Receipt Splitter: a Next.js app that parses receipt photos with an LLM and split
 
 ## Gotchas
 
-- `POST /api/parse-receipt` is rate-limited by a Vercel WAF rule (10 req / 10 min / IP), not by app code.
+- `POST /api/parse-receipt` (and its native alias `/api/v1/parse-receipt`) is rate-limited by a Vercel WAF rule (10 req / 10 min / IP), not by app code.
 - `RECEIPT_LLM_MODEL` isn't namespaced per provider: change it with `RECEIPT_LLM_PROVIDER` or requests fail with a 400.
 - The service worker and the share target only run in production builds (`npm run build && npm start`).
 - Icons come from `npm run generate-icons`, which isn't part of the build; commit its output.
