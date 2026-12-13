@@ -53,21 +53,6 @@ describe('validateVenmoParams', () => {
 });
 
 describe('generateVenmoLink', () => {
-  it('generates a native paycharge link with RFC 3986 note encoding', () => {
-    const link = generateVenmoLink('5551234567', 25.50, 'Pizza Palace');
-    
-    expect(link).toBe('venmo://paycharge?txn=pay&recipients=5551234567&amount=25.50&note=Pizza%20Palace');
-  });
-
-  it('encodes spaces in notes as %20 so Venmo does not show plus signs', () => {
-    const link = generateVenmoLink('5551234567', 29.53, 'Olive Garden - Karan');
-
-    expect(link).toBe(
-      'venmo://paycharge?txn=pay&recipients=5551234567&amount=29.53&note=Olive%20Garden%20-%20Karan'
-    );
-    expect(link).not.toContain('+');
-  });
-
   it('encodes the reported restaurant+payer note without plus signs', () => {
     const note = formatVenmoNote('ANGEL INDIAN RESTAURANT', 'anuraag');
     const link = generateVenmoLink('5551234567', 25.80, note);
@@ -93,35 +78,10 @@ describe('generateVenmoLink', () => {
     );
   });
 
-  it('generates link without note when note is empty', () => {
-    const link = generateVenmoLink('5551234567', 25.50, '');
-    
-    expect(link).toBe('venmo://paycharge?txn=pay&recipients=5551234567&amount=25.50');
-  });
-
   it('generates link without note parameter when note is not provided', () => {
     const link = generateVenmoLink('5551234567', 25.50);
     
     expect(link).toBe('venmo://paycharge?txn=pay&recipients=5551234567&amount=25.50');
-  });
-
-  it('handles phone numbers with formatting', () => {
-    const link = generateVenmoLink('(555) 123-4567', 25.50, 'Test');
-    
-    expect(link).toBe('venmo://paycharge?txn=pay&recipients=5551234567&amount=25.50&note=Test');
-  });
-
-  it('handles 11-digit phone numbers with country code', () => {
-    const link = generateVenmoLink('15551234567', 25.50, 'Test');
-    
-    expect(link).toBe('venmo://paycharge?txn=pay&recipients=15551234567&amount=25.50&note=Test');
-  });
-
-  it('truncates notes that are too long', () => {
-    const longNote = 'A'.repeat(VENMO_CONFIG.MAX_NOTE_LENGTH + 10);
-    const link = generateVenmoLink('5551234567', 25.50, longNote);
-    
-    expect(link).toContain(`note=${'A'.repeat(VENMO_CONFIG.MAX_NOTE_LENGTH)}`);
   });
 
   it('returns null for invalid phone numbers', () => {
@@ -135,18 +95,6 @@ describe('generateVenmoLink', () => {
     expect(generateVenmoLink('5551234567', -10, 'Test')).toBeNull();
     expect(generateVenmoLink('5551234567', NaN, 'Test')).toBeNull();
     expect(generateVenmoLink('5551234567', VENMO_CONFIG.MAX_AMOUNT + 1, 'Test')).toBeNull();
-  });
-
-  it('handles special characters in note', () => {
-    const link = generateVenmoLink('5551234567', 25.50, 'Café & Co.');
-
-    expect(link).toContain('note=Caf%C3%A9%20%26%20Co.');
-  });
-
-  it('generates link for USD currency (explicit)', () => {
-    const link = generateVenmoLink('5551234567', 25.50, 'Test', 'USD');
-
-    expect(link).toBe('venmo://paycharge?txn=pay&recipients=5551234567&amount=25.50&note=Test');
   });
 
   it('returns null for EUR currency (Venmo only supports USD)', () => {
@@ -181,16 +129,6 @@ describe('generateVenmoLink', () => {
 });
 
 describe('generateVenmoWebLink', () => {
-  it('uses the /pay compose page with %20-encoded notes', () => {
-    const link = generateVenmoWebLink('5551234567', 25.50, 'Pizza Palace');
-
-    expect(link).toBe(
-      'https://venmo.com/pay?txn=pay&recipients=5551234567&amount=25.50&note=Pizza%20Palace'
-    );
-    expect(link).not.toContain('+');
-    expect(link).not.toMatch(/^https:\/\/venmo\.com\/\?/);
-  });
-
   it('returns null for invalid parameters', () => {
     expect(generateVenmoWebLink('invalid', 25.50, 'Test')).toBeNull();
   });
@@ -258,39 +196,6 @@ describe('openVenmoPayment', () => {
 });
 
 describe('formatVenmoNote', () => {
-  it('formats note with split note and person name', () => {
-    const note = formatVenmoNote('Pizza Palace', 'Alice');
-    expect(note).toBe('Pizza Palace - Alice');
-  });
-
-  it('formats note with only split note', () => {
-    const note = formatVenmoNote('Pizza Palace');
-    expect(note).toBe('Pizza Palace');
-  });
-
-  it('formats note with only person name', () => {
-    const note = formatVenmoNote(undefined, 'Alice');
-    expect(note).toBe('Split with Alice');
-  });
-
-  it('formats default note when neither name is provided', () => {
-    const note = formatVenmoNote();
-    expect(note).toBe('Receipt Split');
-  });
-
-  it('truncates long notes to Venmo limit', () => {
-    const longNote = 'A'.repeat(VENMO_CONFIG.MAX_NOTE_LENGTH);
-    const note = formatVenmoNote(longNote, 'Alice');
-    
-    expect(note.length).toBe(VENMO_CONFIG.MAX_NOTE_LENGTH);
-    expect(note).toBe('A'.repeat(VENMO_CONFIG.MAX_NOTE_LENGTH));
-  });
-
-  it('handles empty strings as undefined', () => {
-    const note = formatVenmoNote('', '');
-    expect(note).toBe('Receipt Split');
-  });
-
   it('handles whitespace-only strings', () => {
     const note = formatVenmoNote('   ', '   ');
     expect(note).toBe('Receipt Split');

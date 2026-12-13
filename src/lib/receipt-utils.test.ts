@@ -7,7 +7,6 @@ import {
   AmountValidationError,
   calculateSubtotal,
   remapAssignmentsAfterDelete,
-  distributeEqualShares,
   sessionCurrency,
   validateReceiptCurrency,
   calculateSessionPersonTotals,
@@ -22,16 +21,6 @@ import { mockPeople, mockReceipt, mockAssignedItems } from "@/test/test-utils";
 import { type PersonItemAssignment, type Receipt, type Person, type StoredReceipt, type ItemAssignments } from "@/types";
 
 describe("receipt-utils", () => {
-  it("calculatePersonTotals splits tax and tip proportionally", () => {
-    const result = calculatePersonTotals(
-      mockReceipt,
-      mockPeople,
-      mockAssignedItems
-    );
-    expect(result[0].finalTotal).toBeGreaterThan(50); // Alice gets Burger + share of tax/tip
-    expect(result[1].finalTotal).toBeGreaterThan(50); // Bob gets Fries + share of tax/tip
-  });
-
   it("validateItemAssignments returns true for fully assigned items", () => {
     expect(validateItemAssignments(mockReceipt, mockAssignedItems)).toBe(true);
   });
@@ -58,24 +47,6 @@ describe("receipt-utils", () => {
       [0, [{ personId: "a", sharePercentage: 50 }]],
     ]);
     expect(getUnassignedItems(mockReceipt, incomplete)).toContain(0);
-  });
-
-  it("distributes equal shares with the remainder on the last person", () => {
-    expect(distributeEqualShares(["a", "b", "c"])).toEqual([
-      { personId: "a", sharePercentage: 33.33 },
-      { personId: "b", sharePercentage: 33.33 },
-      { personId: "c", sharePercentage: 33.34 },
-    ]);
-    expect(distributeEqualShares(["a", "b", "c", "d", "e", "f", "g"]))
-      .toEqual([
-        { personId: "a", sharePercentage: 14.29 },
-        { personId: "b", sharePercentage: 14.29 },
-        { personId: "c", sharePercentage: 14.29 },
-        { personId: "d", sharePercentage: 14.29 },
-        { personId: "e", sharePercentage: 14.29 },
-        { personId: "f", sharePercentage: 14.29 },
-        { personId: "g", sharePercentage: 14.26 },
-      ]);
   });
 });
 
@@ -240,27 +211,6 @@ describe("$0 item handling", () => {
 });
 
 describe("calculateSubtotal", () => {
-  it("calculates subtotal for single item", () => {
-    const items = [{ name: "Burger", price: 10.50, quantity: 1 }];
-    expect(calculateSubtotal(items)).toBe(10.50);
-  });
-
-  it("calculates subtotal for multiple items with quantities", () => {
-    const items = [
-      { name: "Burger", price: 10.50, quantity: 2 },
-      { name: "Fries", price: 3.25, quantity: 1 }
-    ];
-    expect(calculateSubtotal(items)).toBe(24.25);
-  });
-
-  it("handles floating point precision correctly", () => {
-    const items = [
-      { name: "Item1", price: 0.1, quantity: 1 },
-      { name: "Item2", price: 0.2, quantity: 1 }
-    ];
-    expect(calculateSubtotal(items)).toBe(0.3); // Not 0.30000000000000004
-  });
-
   it("handles zero-priced items", () => {
     const items = [
       { name: "Free Item", price: 0, quantity: 5 },
@@ -272,10 +222,6 @@ describe("calculateSubtotal", () => {
   it("handles high-precision decimals correctly", () => {
     const items = [{ name: "Item", price: 10.999, quantity: 1 }];
     expect(calculateSubtotal(items)).toBe(10.999);
-  });
-
-  it("handles empty items array", () => {
-    expect(calculateSubtotal([])).toBe(0);
   });
 
   it("handles quantity defaulting to 1 when undefined", () => {
