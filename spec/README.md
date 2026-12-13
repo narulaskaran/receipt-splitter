@@ -32,6 +32,12 @@ Each file in `conformance/` is one module:
 - Web: `src/lib/conformance.test.ts` runs every case with Jest (`npm test`).
 - iOS / Android: to come. They must load these files as-is, not copies.
 
+## API contract
+
+`api/parse-receipt.schema.json` describes `POST /api/parse-receipt`: the request,
+the success body, the error body and the status codes. Every `normalizeParsedReceipt`
+fixture's output is checked against it.
+
 ## Changing behavior
 
 Change the fixture first, then make every platform pass it. A fixture change in a
