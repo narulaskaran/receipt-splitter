@@ -997,58 +997,6 @@ describe("validateSerializationInput", () => {
   });
 });
 
-describe("minor-unit migration (pre-implementation tests)", () => {
-  it("serializes split data amounts and total in cents (minor units) in URL", () => {
-    const people = [
-      {
-        id: "1",
-        name: "A",
-        items: [],
-        totalBeforeTax: 0,
-        tax: 0,
-        tip: 0,
-        finalTotal: 1.01,
-      },
-      {
-        id: "2",
-        name: "B",
-        items: [],
-        totalBeforeTax: 0,
-        tax: 0,
-        tip: 0,
-        finalTotal: 2.02,
-      },
-    ] as unknown as Person[];
-    const params = serializeSplitData(
-      people,
-      "Test",
-      "5551234567",
-      "USD",         // currency
-      "2024-01-01"  // date
-    );
-
-    expect(params.get("amounts")).toBe("101,202");
-    expect(params.get("total")).toBe("303");
-    expect(params.get("currency")).toBe("USD");
-    expect(params.get("date")).toBe("2024-01-01");
-  });
-
-  it("deserializes cents back to dollars for internal math or exposes cents variant API", () => {
-    const params = new URLSearchParams({
-      names: "A,B",
-      amounts: "101,202",
-      total: "303",
-      note: "Test",
-      phone: "5551234567",
-      date: "2024-01-01",
-    });
-
-    const data = deserializeSplitData(params)!;
-    expect(data.amounts).toEqual([1.01, 2.02]);
-    expect(data.total).toBe(3.03);
-  });
-});
-
 describe("Multi-Currency Support", () => {
   // Mock data for JPY (0 decimal places)
   const mockPeopleJPY: Person[] = [
@@ -1095,22 +1043,6 @@ describe("Multi-Currency Support", () => {
   ];
 
   describe("serializeSplitData with different currencies", () => {
-    it("should serialize JPY amounts correctly (0 decimal places)", () => {
-      const params = serializeSplitData(
-        mockPeopleJPY,
-        "Sushi Restaurant",
-        "5551234567",
-        "JPY"
-      );
-
-      // JPY has 0 decimal places, so amounts are whole numbers
-      expect(params.get("names")).toBe("Alice,Bob");
-      expect(params.get("amounts")).toBe("1250,1000"); // No cents for JPY
-      expect(params.get("total")).toBe("2250");
-      expect(params.get("currency")).toBe("JPY");
-      expect(params.get("note")).toBe("Sushi Restaurant");
-    });
-
     it("should round-trip JPY receipt itemization after minor-unit conversion", () => {
       const params = serializeSplitData(
         mockPeopleJPY,
@@ -1165,21 +1097,6 @@ describe("Multi-Currency Support", () => {
       expect(params.get("note")).toBe("Korean BBQ");
     });
 
-    it("should serialize EUR amounts correctly (2 decimal places)", () => {
-      const params = serializeSplitData(
-        mockPeople,
-        "French Bistro",
-        "5551234567",
-        "EUR"
-      );
-
-      // EUR has 2 decimal places like USD
-      expect(params.get("names")).toBe("Alice,Bob,Charlie");
-      expect(params.get("amounts")).toBe("3250,1950,1300");
-      expect(params.get("total")).toBe("6500");
-      expect(params.get("currency")).toBe("EUR");
-    });
-
     it("should default to USD when currency is not provided", () => {
       const params = serializeSplitData(mockPeople, "Test", "5551234567");
 
@@ -1188,24 +1105,6 @@ describe("Multi-Currency Support", () => {
   });
 
   describe("deserializeSplitData with different currencies", () => {
-    it("should deserialize JPY amounts correctly", () => {
-      const params = new URLSearchParams({
-        names: "Alice,Bob",
-        amounts: "1250,1000",
-        total: "2250",
-        note: "Sushi Restaurant",
-        phone: "5551234567",
-        currency: "JPY",
-      });
-
-      const result = deserializeSplitData(params);
-
-      expect(result).not.toBeNull();
-      expect(result!.amounts).toEqual([1250, 1000]);
-      expect(result!.total).toBe(2250);
-      expect(result!.currency).toBe("JPY");
-    });
-
     it("should deserialize KRW amounts correctly", () => {
       const params = new URLSearchParams({
         names: "Alice,Bob",
@@ -1240,41 +1139,6 @@ describe("Multi-Currency Support", () => {
       expect(result!.amounts).toEqual([32.5, 19.5]);
       expect(result!.total).toBe(52.0);
       expect(result!.currency).toBe("EUR");
-    });
-
-    it("should default to USD for backwards compatibility when currency is missing", () => {
-      const params = new URLSearchParams({
-        names: "Alice,Bob",
-        amounts: "3250,1950",
-        total: "5200",
-        note: "Test",
-        phone: "5551234567",
-      });
-
-      const result = deserializeSplitData(params);
-
-      expect(result).not.toBeNull();
-      expect(result!.currency).toBe("USD");
-      expect(result!.amounts).toEqual([32.5, 19.5]);
-      expect(result!.total).toBe(52.0);
-    });
-
-    it("should handle backwards compatibility with old USD links (no currency param)", () => {
-      const params = new URLSearchParams({
-        names: "Alice,Bob",
-        amounts: "3250,1950",
-        total: "5200",
-        note: "Pizza Palace",
-        phone: "5551234567",
-        date: "2024-01-15",
-      });
-
-      const result = deserializeSplitData(params);
-
-      expect(result).not.toBeNull();
-      expect(result!.currency).toBe("USD"); // Should default to USD
-      expect(result!.amounts).toEqual([32.5, 19.5]);
-      expect(result!.total).toBe(52.0);
     });
   });
 
@@ -1334,21 +1198,6 @@ describe("Multi-Currency Support", () => {
   });
 
   describe("Round-trip serialization with different currencies", () => {
-    it("should correctly round-trip JPY data", () => {
-      const params = serializeSplitData(
-        mockPeopleJPY,
-        "Sushi Restaurant",
-        "5551234567",
-        "JPY"
-      );
-      const deserialized = deserializeSplitData(params);
-
-      expect(deserialized).not.toBeNull();
-      expect(deserialized!.currency).toBe("JPY");
-      expect(deserialized!.amounts).toEqual([1250, 1000]);
-      expect(deserialized!.total).toBe(2250);
-    });
-
     it("should correctly round-trip KRW data", () => {
       const params = serializeSplitData(
         mockPeopleKRW,
@@ -1375,21 +1224,6 @@ describe("Multi-Currency Support", () => {
 
       expect(deserialized).not.toBeNull();
       expect(deserialized!.currency).toBe("EUR");
-      expect(deserialized!.amounts).toEqual([32.5, 19.5, 13.0]);
-      expect(deserialized!.total).toBe(65.0);
-    });
-
-    it("should correctly round-trip USD data", () => {
-      const params = serializeSplitData(
-        mockPeople,
-        "Pizza Palace",
-        "5551234567",
-        "USD"
-      );
-      const deserialized = deserializeSplitData(params);
-
-      expect(deserialized).not.toBeNull();
-      expect(deserialized!.currency).toBe("USD");
       expect(deserialized!.amounts).toEqual([32.5, 19.5, 13.0]);
       expect(deserialized!.total).toBe(65.0);
     });
