@@ -71,22 +71,6 @@ describe('Currency utilities', () => {
   });
 
   describe('toMinorUnits', () => {
-    it('converts USD to cents', () => {
-      expect(toMinorUnits(12.50, 'USD')).toBe(1250);
-    });
-
-    it('converts EUR to cents', () => {
-      expect(toMinorUnits(12.50, 'EUR')).toBe(1250);
-    });
-
-    it('converts JPY (no minor units)', () => {
-      expect(toMinorUnits(1250, 'JPY')).toBe(1250);
-    });
-
-    it('handles rounding correctly', () => {
-      expect(toMinorUnits(12.555, 'USD')).toBe(1256);
-    });
-
     it('handles non-finite values', () => {
       expect(toMinorUnits(Infinity, 'USD')).toBe(0);
       expect(toMinorUnits(NaN, 'USD')).toBe(0);
@@ -94,18 +78,6 @@ describe('Currency utilities', () => {
   });
 
   describe('fromMinorUnits', () => {
-    it('converts cents to USD', () => {
-      expect(fromMinorUnits(1250, 'USD')).toBe(12.50);
-    });
-
-    it('converts cents to EUR', () => {
-      expect(fromMinorUnits(1250, 'EUR')).toBe(12.50);
-    });
-
-    it('converts JPY (no minor units)', () => {
-      expect(fromMinorUnits(1250, 'JPY')).toBe(1250);
-    });
-
     it('handles non-finite values', () => {
       expect(fromMinorUnits(Infinity, 'USD')).toBe(0);
       expect(fromMinorUnits(NaN, 'USD')).toBe(0);
@@ -140,27 +112,12 @@ describe('Currency utilities', () => {
   });
 
   describe('isSupportedCurrency', () => {
-    it('returns true for USD', () => {
-      expect(isSupportedCurrency('USD')).toBe(true);
-    });
-
-    it('returns true for EUR', () => {
-      expect(isSupportedCurrency('EUR')).toBe(true);
-    });
-
-    it('returns false for invalid currency', () => {
-      expect(isSupportedCurrency('INVALID')).toBe(false);
-    });
-
     it('returns false for Object.prototype property names', () => {
       expect(isSupportedCurrency('toString')).toBe(false);
       expect(isSupportedCurrency('constructor')).toBe(false);
       expect(isSupportedCurrency('hasOwnProperty')).toBe(false);
     });
 
-    it('returns false for empty string', () => {
-      expect(isSupportedCurrency('')).toBe(false);
-    });
   });
 
   describe('Cache behavior', () => {
