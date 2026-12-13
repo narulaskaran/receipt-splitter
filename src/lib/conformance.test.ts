@@ -8,7 +8,10 @@ import {
   calculateSubtotal,
   distributeEqualShares,
   fixMultiQuantityPrices,
+  normalizeParsedReceipt,
 } from "./receipt-utils";
+import { receiptSchema } from "./receipt-schema";
+import { z } from "zod";
 import {
   deserializeSplitData,
   isValidPhoneNumber,
@@ -30,6 +33,7 @@ interface Case {
   fn: string;
   args: unknown[];
   expected: unknown;
+  knownBug?: boolean;
 }
 
 /**
@@ -87,7 +91,14 @@ const OPERATIONS: Record<string, Fn> = {
   generateVenmoWebLink,
   formatVenmoNote,
   isValidPhoneNumber,
+  // Validates like the route does first, so args are raw model output.
+  normalizeParsedReceipt: (output: unknown) => normalizeParsedReceipt(receiptSchema.parse(output)),
 };
+
+const apiSchema = JSON.parse(
+  fs.readFileSync(path.join(__dirname, "../../spec/api/parse-receipt.schema.json"), "utf8")
+);
+const apiReceipt = z.fromJSONSchema({ ...apiSchema, $ref: "#/$defs/receipt" });
 
 const dir = path.join(__dirname, "../../spec/conformance");
 const files = fs.readdirSync(dir).filter((file) => file.endsWith(".json"));
@@ -107,9 +118,15 @@ describe.each(files)("conformance: %s", (file) => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it.each(cases)("$id", ({ fn, args, expected }) => {
+  const titled = cases.map((c) => ({ ...c, title: c.knownBug ? `${c.id} [known bug]` : c.id }));
+  it.each(titled)("$title", ({ fn, args, expected }) => {
     const operation = OPERATIONS[fn];
     if (!operation) throw new Error(`Unknown fn "${fn}": add it to OPERATIONS`);
-    expect(operation(...(args as never[]))).toEqual(expected);
+    const actual = operation(...(args as never[]));
+    expect(actual).toEqual(expected);
+    const { normalizedReceipt, allItemsFiltered } = (actual ?? {}) as Record<string, unknown>;
+    if (fn === "normalizeParsedReceipt" && !allItemsFiltered) {
+      expect(apiReceipt.safeParse(normalizedReceipt).error).toBeUndefined();
+    }
   });
 });

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "POST /api/parse-receipt",
+  "description": "Request: multipart form with `file` (JPEG, PNG, WebP, HEIC/HEIF or PDF) or `url` (a receipt web page), plus optional `sessionId` and `photoLocation`. A 200 response is `receipt`; any other status is `error`, whose message is safe to show to users. Statuses: 400 bad input, 422 no priced items, 429 rate limited (Vercel WAF or the LLM provider), 500 parse failure, 503 not configured.",
+  "$defs": {
+    "receipt": {
+      "type": "object",
+      "required": ["restaurant", "date", "subtotal", "tax", "tip", "fees", "total", "items", "currency"],
+      "properties": {
+        "restaurant": { "type": ["string", "null"] },
+        "date": { "type": ["string", "null"] },
+        "subtotal": { "type": "number" },
+        "tax": { "type": "number" },
+        "tip": { "type": ["number", "null"] },
+        "fees": { "type": ["number", "null"] },
+        "total": { "type": "number" },
+        "currency": { "type": "string", "description": "One of the 20 supported ISO 4217 codes; unsupported codes become USD" },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["name", "price", "quantity"],
+            "properties": {
+              "name": { "type": "string" },
+              "price": { "type": "number", "description": "Per unit, not the line total" },
+              "quantity": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["error"],
+      "properties": { "error": { "type": "string" } }
+    }
+  }
+}
