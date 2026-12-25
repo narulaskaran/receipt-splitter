@@ -46,11 +46,11 @@
     "zod": "^4.5.4"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.7",
+    "@babel/core": "^8.1.9",
     "@babel/preset-env": "^8.1.4",
     "@babel/preset-react": "^8.1.5",
-    "@babel/preset-typescript": "^8.1.5",
-    "@playwright/test": "^1.66.0",
+    "@babel/preset-typescript": "^8.1.8",
+    "@playwright/test": "^1.66.1",
     "@serwist/turbopack": "^9.6.0",
     "@tailwindcss/postcss": "^4",
     "@testing-library/jest-dom": "^8.0.0",
